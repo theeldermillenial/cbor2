@@ -342,13 +342,19 @@ values it can encode does not depend on the size of the native stack. It is limi
 ``max_depth`` option of :func:`dumps`, :func:`dump` and :class:`CBOREncoder` instead, which
 defaults to 100,000 levels. A value nested deeper raises :exc:`CBOREncodeValueError` ("maximum
 container nesting depth (100000) exceeded") before anything of the offending container is written;
-the levels already open are unwound, so the encoder can be used again afterwards.
+the levels already open are unwound, so the encoder can be used again afterwards. This holds for
+the outermost :meth:`~CBOREncoder.encode` call: a hook that catches the error from a nested
+:meth:`~CBOREncoder.encode` and carries on leaves the array and map heads that the nested call
+already wrote in the output, as with any other error a hook catches.
 
 ``max_depth`` counts arrays, maps and semantic tags (including those the encoder writes for
 standard types, such as tag 2 around a bignum; a set is tag 258 around an array, so two levels)
-the same way the decoder's ``max_depth`` does, so output written with a given ``max_depth`` reads
-back with the same ``max_depth``. The one exception is the string namespace tag 256 that
-``string_referencing=True`` puts around the outermost container, which only the decoder counts.
+much as the decoder's ``max_depth`` does, but the two counts are not identical. The encoder also
+counts empty containers, which the decoder does not, so it is the stricter of the two there. The
+decoder counts two tags the encoder does not: the string namespace tag 256 that
+``string_referencing=True`` puts around the outermost container (one extra level), and the
+shareable tag 28 that ``value_sharing=True`` puts around each set's array (one extra level per
+nested set). Output written with those options may need a larger ``max_depth`` to read back.
 
 The limit exists for containers that never end: a custom :class:`~collections.abc.Sequence` or
 :class:`~collections.abc.Mapping` whose element is a fresh instance of itself has no cycle for the

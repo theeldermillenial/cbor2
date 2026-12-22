@@ -42,9 +42,10 @@ pre-encoded data and an iterative encoder)
   explicit stack, so the native stack no longer limits the nesting depth. The output is
   byte-identical to before
 - Added the ``max_depth`` option to :func:`dumps`, :func:`dump` and :class:`CBOREncoder` (default
-  100,000): a value nested deeper (counting arrays, maps and semantic tags as the decoder does)
-  raises :exc:`CBOREncodeValueError` instead of growing the encoder's stack without bound, which a
-  custom sequence or mapping that yields a fresh instance of itself would otherwise do until
+  100,000): a value nested deeper (counting arrays, maps and semantic tags much as the decoder
+  does; the usage docs' "Nesting depth" section lists the differences) raises
+  :exc:`CBOREncodeValueError` instead of growing the encoder's stack without bound, which a custom
+  sequence or mapping that yields a fresh instance of itself would otherwise do until
   memory ran out. Values nested a million levels deep encode with ``max_depth=1_000_000``
 - Errors raised while checking whether a value is a mapping or a sequence (an ``isinstance()``
   check against :class:`collections.abc.Mapping` / :class:`collections.abc.Sequence`) are now
