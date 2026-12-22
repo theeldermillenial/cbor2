@@ -67,7 +67,8 @@ jobs:
         HOST_GID="$(id -g)"
         docker run \
           --platform linux/i386 \
-          --network host \
+          --dns 1.1.1.1 \
+          --dns 8.8.8.8 \
           --user "${HOST_UID}:${HOST_GID}" \
           -v "${{ github.workspace }}:/workspace" \
           -w /workspace \
@@ -79,6 +80,7 @@ jobs:
             export CARGO_HOME=/tmp/cargo
             export RUSTUP_HOME=/tmp/rustup
             mkdir -p "$CARGO_HOME" "$RUSTUP_HOME"
+            cat /etc/resolv.conf; getent hosts pypi.org || echo "getent: pypi.org did not resolve"
             curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path --default-host i686-unknown-linux-gnu &&
             export PATH="$PATH:$CARGO_HOME/bin" &&
             python -m venv .venv &&
