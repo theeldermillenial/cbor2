@@ -1,4 +1,12 @@
-name: Publish packages to PyPI
+name: Build wheels and publish a GitHub release
+
+# This fork cannot publish to PyPI (the cbor2 name belongs to upstream), so a version tag
+# attaches the binary wheels, the sdist and a SHA256SUMS file to the tag's GitHub release.
+# Downstream projects install them with a flat find-links index pointing at the release's
+# expanded_assets page (see "Installing this fork's prebuilt wheels" in README.rst).
+#
+# Pull requests and manual runs build and check the same wheels as workflow artifacts, but
+# never create a release.
 
 on:
   push:
@@ -7,20 +15,31 @@ on:
       - "[0-9]+.[0-9]+.[0-9]+.post[0-9]+"
       - "[0-9]+.[0-9]+.[0-9]+[a-b][0-9]+"
       - "[0-9]+.[0-9]+.[0-9]+rc[0-9]+"
+  pull_request:
+    paths:
+      - ".github/workflows/publish.yml"
+      - "pyproject.toml"
+      - "python/**"
+      - "rust/**"
+      - "tests/**"
+  workflow_dispatch:
 
 jobs:
   binary-wheels:
     strategy:
+      fail-fast: false
       matrix:
         os:
-          - ubuntu-latest
-          - ubuntu-24.04-arm
+          - ubuntu-latest      # manylinux + musllinux x86_64
+          - ubuntu-24.04-arm   # manylinux + musllinux aarch64
           - windows-latest
           - windows-11-arm
-          - macos-latest
+          - macos-latest       # macOS arm64
     runs-on: ${{ matrix.os }}
-    environment: release
     steps:
+    # Shallow checkout on purpose: a tag build sees its tag and gets that exact version, while
+    # a PR build sees no tags and gets a placeholder version. With full history, setuptools_scm's
+    # post-release scheme turns a .postN tag into an invalid version such as 6.1.5.post4.post2.
     - uses: actions/checkout@v7
     - name: Install the Rust toolchain
       uses: actions-rs/toolchain@v1
@@ -45,7 +64,6 @@ jobs:
 
   sdist:
     runs-on: ubuntu-latest
-    environment: release
     steps:
     - uses: actions/checkout@v7
     - name: Set up Python
@@ -61,33 +79,89 @@ jobs:
         name: sdist
         path: dist/*
 
-  publish:
+  check-wheels:
+    name: Check the wheel set
     needs:
       - binary-wheels
       - sdist
     runs-on: ubuntu-latest
-    environment: release
-    permissions:
-      id-token: write
     steps:
     - name: Download the sdist and binary wheels
       uses: actions/download-artifact@v8
       with:
         merge-multiple: true
         path: dist
-    - name: Upload packages
-      uses: pypa/gh-action-pypi-publish@release/v1
+    - name: Check that every required wheel was built, all with one version
+      shell: bash
+      run: |
+        set -euo pipefail
+        cd dist
+        ls -1
+        versions=$(ls -1 cbor2-*.whl cbor2-*.tar.gz | sed -E 's/^cbor2-([^-]+)(-.*\.whl|\.tar\.gz)$/\1/' | sort -u)
+        echo "versions: ${versions}"
+        test "$(echo "${versions}" | wc -l)" -eq 1
+        missing=0
+        for py in cp310 cp311 cp312 cp313 cp314; do
+          for plat in "manylinux*_x86_64" "manylinux*_aarch64" "macosx_*_arm64"; do
+            if ! compgen -G "cbor2-${versions}-${py}-${py}-${plat}.whl" > /dev/null; then
+              echo "::error::missing wheel: ${py} ${plat}"
+              missing=1
+            fi
+          done
+        done
+        exit "${missing}"
+
+  install-wheels:
+    name: Install a wheel without Rust (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    needs: check-wheels
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        python-version: ["3.10", "3.14"]
+    runs-on: ${{ matrix.os }}
+    steps:
+    - name: Download the binary wheels
+      uses: actions/download-artifact@v8
+      with:
+        pattern: wheels-*
+        merge-multiple: true
+        path: dist
+    - uses: actions/setup-python@v7
+      with:
+        python-version: ${{ matrix.python-version }}
+    - name: Install from the wheel set only, with no Rust toolchain on PATH
+      shell: bash
+      run: |
+        set -euo pipefail
+        export PATH="$(echo "$PATH" | tr ':' '\n' | grep -v '\.cargo' | paste -sd: -)"
+        python -m venv /tmp/venv
+        /tmp/venv/bin/python -m pip install --no-index --only-binary :all: --find-links dist cbor2
+        /tmp/venv/bin/python -c "import cbor2, cbor2._cbor2 as ext, importlib.metadata as md; print(md.version('cbor2'), ext.__file__); assert cbor2.loads(cbor2.dumps([1, {'a': b'x'}])) == [1, {'a': b'x'}]"
 
   release:
-    name: Create a GitHub release
+    name: Attach the wheels and sdist to the GitHub release
+    if: startsWith(github.ref, 'refs/tags/')
     needs:
-      - binary-wheels
-      - sdist
+      - check-wheels
+      - install-wheels
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
     - uses: actions/checkout@v7
+    - name: Download the sdist and binary wheels
+      uses: actions/download-artifact@v8
+      with:
+        merge-multiple: true
+        path: dist
+    - name: Check that the packages carry the tag's version and write SHA256SUMS
+      shell: bash
+      run: |
+        set -euo pipefail
+        test -f "dist/cbor2-${GITHUB_REF_NAME}.tar.gz"
+        test "$(ls -1 dist/*.whl | grep -cvF -- "/cbor2-${GITHUB_REF_NAME}-")" -eq 0
+        (cd dist && sha256sum cbor2-* > SHA256SUMS && cat SHA256SUMS)
     - id: changelog
       uses: agronholm/release-notes@v1
       with:
@@ -95,4 +169,10 @@ jobs:
     - uses: ncipollo/release-action@v1
       with:
         body: ${{ steps.changelog.outputs.changelog }}
-        skipIfReleaseExists: true
+        artifacts: "dist/*"
+        artifactErrorsFailBuild: true
+        # Re-running the workflow for a tag whose release already exists refreshes its assets
+        # instead of failing
+        allowUpdates: true
+        omitBodyDuringUpdate: true
+        replacesArtifacts: true
