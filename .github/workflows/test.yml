@@ -67,6 +67,7 @@ jobs:
         HOST_GID="$(id -g)"
         docker run \
           --platform linux/i386 \
+          --network host \
           --user "${HOST_UID}:${HOST_GID}" \
           -v "${{ github.workspace }}:/workspace" \
           -w /workspace \
