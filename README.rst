@@ -58,6 +58,42 @@ If this fails, see the next section.
 
 .. _pip: https://packaging.python.org/en/latest/tutorials/installing-packages/
 
+Installing this fork's prebuilt wheels
+--------------------------------------
+
+This fork's releases (``6.1.5.postN``) are not on PyPI, where the ``cbor2`` name belongs to
+upstream. Each fork release tag attaches binary wheels (CPython 3.10 to 3.15, including the
+free-threaded builds, for manylinux and musllinux on x86_64 and aarch64, macOS arm64 and Windows
+x64 and arm64), the sdist and a ``SHA256SUMS`` file to its GitHub release. The release's
+``expanded_assets`` page is a flat link index that pip and uv can read, so no Rust toolchain is
+needed where a wheel matches.
+
+With uv, pin ``cbor2`` to the release as an explicit flat index. ``cbor2`` must be listed in
+``[project.dependencies]`` of the project that declares the source; an explicit index is only
+used for packages whose source names it, so the upstream ``cbor2`` on PyPI is never picked
+instead:
+
+.. code-block:: toml
+
+    [project]
+    dependencies = ["cbor2==6.1.5.post5"]
+
+    [tool.uv.sources]
+    cbor2 = { index = "cbor2-fork" }
+
+    [[tool.uv.index]]
+    name = "cbor2-fork"
+    url = "https://github.com/theeldermillenial/cbor2/releases/expanded_assets/6.1.5.post5"
+    format = "flat"
+    explicit = true
+
+With pip, pin the version and pass the same page as a find-links location (without the exact
+pin, pip may choose a newer upstream release from PyPI):
+
+::
+
+    pip install --find-links https://github.com/theeldermillenial/cbor2/releases/expanded_assets/6.1.5.post5 cbor2==6.1.5.post5
+
 Build requirements
 ------------------
 
