@@ -27,6 +27,7 @@ from hypothesis import given
 from cbor2 import (
     CBOREncodeError,
     CBOREncoder,
+    CBORPreEncoded,
     CBORSimpleValue,
     CBORTag,
     dump,
@@ -916,3 +917,48 @@ class TestEncoderReuse:
         data2 = dumps(Custom(Custom(["x"])), default=custom_encoder)
         result2 = loads(data2)
         assert result2 == ["x"]
+
+
+class TestPreEncoded:
+    def test_splice(self) -> None:
+        # The non-preferred encoding 0x1801 of the integer 1 is kept as is
+        value = [CBORPreEncoded(b"\x18\x01"), {"k": CBORPreEncoded(unhexlify("9f01ff"))}]
+        assert dumps(value) == unhexlify("821801a1616b9f01ff")
+
+    def test_top_level(self) -> None:
+        assert dumps(CBORPreEncoded(b"\xf6")) == b"\xf6"
+
+    def test_dump_to_file(self) -> None:
+        fp = BytesIO()
+        dump([CBORPreEncoded(b"\x00" * 5000)], fp)
+        assert fp.getvalue() == unhexlify("81") + b"\x00" * 5000
+
+    def test_tag_content(self) -> None:
+        assert dumps(CBORTag(24, CBORPreEncoded(b"\x01"))) == unhexlify("d81801")
+
+    def test_canonical_map_key(self) -> None:
+        # Keys are sorted by their encoded bytes, pre-encoded keys included
+        value = {CBORPreEncoded(b"\x18\x01"): "wide", 2: "two"}
+        assert dumps(value, canonical=True) == unhexlify("a2026374776f18016477696465")
+
+    def test_bytes_like(self) -> None:
+        pre_encoded = CBORPreEncoded(memoryview(bytearray(b"\x01")))
+        assert pre_encoded.data == b"\x01"
+        assert bytes(pre_encoded) == b"\x01"
+
+    def test_type_error(self) -> None:
+        with pytest.raises(TypeError, match="a bytes-like object is required, not 'str'"):
+            CBORPreEncoded("01")  # type: ignore[arg-type]
+
+    def test_equality_and_hash(self) -> None:
+        assert CBORPreEncoded(b"\x01") == CBORPreEncoded(b"\x01")
+        assert CBORPreEncoded(b"\x01") != CBORPreEncoded(b"\x02")
+        assert CBORPreEncoded(b"\x01") != b"\x01"
+        assert hash(CBORPreEncoded(b"\x01")) == hash(b"\x01")
+        assert repr(CBORPreEncoded(b"\x01")) == "CBORPreEncoded(b'\\x01')"
+
+    def test_encoders_override(self) -> None:
+        def encode_as_null(encoder: CBOREncoder, value: CBORPreEncoded) -> None:
+            encoder.encode(None)
+
+        assert dumps(CBORPreEncoded(b"\x01"), encoders={CBORPreEncoded: encode_as_null}) == b"\xf6"

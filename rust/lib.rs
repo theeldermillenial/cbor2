@@ -2,6 +2,7 @@
 
 mod decoder;
 mod encoder;
+mod reader;
 mod types;
 mod utils;
 
@@ -10,6 +11,7 @@ use pyo3::prelude::pymodule;
 /// A Python module implemented in Rust.
 #[pymodule]
 mod _cbor2 {
+    use crate::types::decode_error_at;
     use pyo3::buffer::PyBuffer;
     use pyo3::exceptions::PyTypeError;
     use pyo3::prelude::*;
@@ -30,7 +32,16 @@ mod _cbor2 {
     use crate::decoder::shareable_decoder;
 
     #[pymodule_export]
+    use crate::reader::CBORToken;
+
+    #[pymodule_export]
+    use crate::reader::CBORTokenReader;
+
+    #[pymodule_export]
     use crate::types::CBORTag;
+
+    #[pymodule_export]
+    use crate::types::CBORPreEncoded;
 
     #[pymodule_export]
     use crate::types::CBORSimpleValue;
@@ -111,6 +122,12 @@ mod _cbor2 {
     /// :param allow_duplicate_keys:
     ///     if :data:`False`, raise a :exc:`CBORDecodeError` when a map key that has already been
     ///     decoded in the same map is encountered
+    /// :param duplicate_keys:
+    ///     what to do when a map key occurs more than once in the same map: ``"error"``,
+    ///     ``"first"``, ``"last"`` or a callable (see :class:`CBORDecoder`)
+    /// :param allow_non_preferred:
+    ///     if :data:`False`, raise a :exc:`CBORDecodeError` when encountering a head or float
+    ///     that does not use preferred serialization (see :class:`CBORDecoder`)
     /// :param immutable:
     ///     if :data:`True`, return immutable objects (e.g. :class:`frozenset` and :class:`tuple`)
     ///     instead of mutable objects (e.g. :class:`list` and :class:`dict`)
@@ -133,6 +150,8 @@ mod _cbor2 {
         max_depth = 400,
         allow_indefinite = true,
         allow_duplicate_keys = true,
+        duplicate_keys = None,
+        allow_non_preferred = true,
         immutable = false,
     ))]
     fn load<'py>(
@@ -149,6 +168,8 @@ mod _cbor2 {
         max_depth: usize,
         allow_indefinite: bool,
         allow_duplicate_keys: bool,
+        duplicate_keys: Option<&Bound<'py, PyAny>>,
+        allow_non_preferred: bool,
         immutable: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
         let mut decoder = CBORDecoder::new(
@@ -165,6 +186,8 @@ mod _cbor2 {
             max_depth,
             allow_indefinite,
             allow_duplicate_keys,
+            duplicate_keys,
+            allow_non_preferred,
         )?;
         decoder.decode(py, immutable)
     }
@@ -219,6 +242,15 @@ mod _cbor2 {
     /// :param allow_duplicate_keys:
     ///     if :data:`False`, raise a :exc:`CBORDecodeError` when a map key that has already been
     ///     decoded in the same map is encountered
+    /// :param duplicate_keys:
+    ///     what to do when a map key occurs more than once in the same map: ``"error"``,
+    ///     ``"first"``, ``"last"`` or a callable (see :class:`CBORDecoder`)
+    /// :param allow_non_preferred:
+    ///     if :data:`False`, raise a :exc:`CBORDecodeError` when encountering a head or float
+    ///     that does not use preferred serialization (see :class:`CBORDecoder`)
+    /// :param allow_trailing_data:
+    ///     if :data:`False`, raise a :exc:`CBORDecodeError` when ``data`` holds more bytes after
+    ///     the decoded data item
     /// :param immutable:
     ///     if :data:`True`, return immutable objects (e.g. :class:`frozenset` and :class:`tuple`)
     ///     instead of mutable objects (e.g. :class:`list` and :class:`dict`)
@@ -240,6 +272,9 @@ mod _cbor2 {
         max_depth = 400,
         allow_indefinite = true,
         allow_duplicate_keys = true,
+        duplicate_keys = None,
+        allow_non_preferred = true,
+        allow_trailing_data = true,
         immutable = false,
     ))]
     fn loads<'py>(
@@ -255,6 +290,9 @@ mod _cbor2 {
         max_depth: usize,
         allow_indefinite: bool,
         allow_duplicate_keys: bool,
+        duplicate_keys: Option<&Bound<'py, PyAny>>,
+        allow_non_preferred: bool,
+        allow_trailing_data: bool,
         immutable: bool,
     ) -> PyResult<Bound<'py, PyAny>> {
         let bytes = if let Ok(bytes) = data.cast::<PyBytes>() {
@@ -285,8 +323,20 @@ mod _cbor2 {
             max_depth,
             allow_indefinite,
             allow_duplicate_keys,
+            duplicate_keys,
+            allow_non_preferred,
         )?;
-        decoder.decode(py, immutable)
+        let value = decoder.decode(py, immutable)?;
+        let trailing = decoder.unread_bytes();
+        if !allow_trailing_data && trailing > 0 {
+            return Err(decode_error_at(
+                py,
+                &format!("{trailing} bytes of trailing data after the data item"),
+                decoder.consumed_bytes(),
+                false,
+            ));
+        }
+        Ok(value)
     }
 
     /// Serialize an object to a file.

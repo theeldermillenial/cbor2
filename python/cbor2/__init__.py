@@ -1,6 +1,6 @@
 import sys
 from collections.abc import Callable, Mapping
-from typing import Any, TypeAlias
+from typing import Any, Literal, TypeAlias
 
 from ._cbor2 import CBORDecodeEOF as CBORDecodeEOF
 from ._cbor2 import CBORDecodeError as CBORDecodeError
@@ -10,8 +10,11 @@ from ._cbor2 import CBOREncoder as CBOREncoder
 from ._cbor2 import CBOREncodeTypeError as CBOREncodeTypeError
 from ._cbor2 import CBOREncodeValueError as CBOREncodeValueError
 from ._cbor2 import CBORError as CBORError
+from ._cbor2 import CBORPreEncoded as CBORPreEncoded
 from ._cbor2 import CBORSimpleValue as CBORSimpleValue
 from ._cbor2 import CBORTag as CBORTag
+from ._cbor2 import CBORToken as CBORToken
+from ._cbor2 import CBORTokenReader as CBORTokenReader
 from ._cbor2 import dump as dump
 from ._cbor2 import dumps as dumps
 from ._cbor2 import load as load
@@ -26,8 +29,10 @@ if sys.hexversion < 51314855:
 TagHook: TypeAlias = Callable[[CBORTag, bool], Any]
 SemanticDecoderCallback: TypeAlias = Callable[[Any, bool], Any]
 ObjectHook: TypeAlias = Callable[[Mapping[Any, Any], bool], Any]
+DuplicateKeyHook: TypeAlias = Callable[[Any, Any, Any], Any]
+DuplicateKeys: TypeAlias = Literal["error", "first", "last"] | DuplicateKeyHook
 EncoderHook: TypeAlias = Callable[[CBOREncoder, Any], Any]
 ShareableDecoderCallback: TypeAlias = Callable[[Any], Any]
 ShareableDecoderInitializer: TypeAlias = Callable[[bool], tuple[Any, ShareableDecoderCallback]]
 
-del Any, Callable, Mapping, TypeAlias, sys
+del Any, Callable, Literal, Mapping, TypeAlias, sys

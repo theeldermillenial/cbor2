@@ -1,5 +1,5 @@
 use crate::types::{
-    CBOREncodeError, CBOREncodeValueError, CBORSimpleValue, CBORTag, UndefinedType,
+    CBOREncodeError, CBOREncodeValueError, CBORPreEncoded, CBORSimpleValue, CBORTag, UndefinedType,
 };
 use crate::utils::PyImportable;
 use bigdecimal::BigDecimal;
@@ -540,6 +540,10 @@ impl CBOREncoder {
         } else if let Ok(tag) = obj.cast::<CBORTag>() {
             let tag = tag.borrow();
             Self::encode_semantic(slf, tag.tag, tag.value.bind(py))
+        } else if let Ok(pre_encoded) = obj.cast::<CBORPreEncoded>() {
+            // Splice the pre-encoded data item into the output verbatim
+            let data = pre_encoded.get().data.bind(py).as_bytes().to_vec();
+            slf.borrow_mut().write_internal(py, data)
         } else {
             let obj_type = obj.get_type();
             let stdlib_encoders =

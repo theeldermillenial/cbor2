@@ -1,21 +1,24 @@
 use crate::utils::PyImportable;
 use pyo3::basic::CompareOp;
+use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyException, PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::prelude::PyAnyMethods;
-use pyo3::types::{PyInt, PyNotImplemented};
+use pyo3::types::{PyBytes, PyBytesMethods, PyInt, PyNotImplemented, PyTypeMethods};
 use pyo3::{
-    Bound, IntoPyObjectExt, Py, PyAny, PyResult, Python, create_exception, pyclass, pymethods,
+    Bound, IntoPyObjectExt, Py, PyAny, PyErr, PyResult, Python, create_exception, intern, pyclass,
+    pymethods,
 };
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
+use std::mem::replace;
 
+#[cfg(not(Py_3_15))]
+use pyo3::PyTypeInfo;
 #[cfg(not(Py_3_15))]
 use pyo3::types::{
     PyDict, PyDictMethods, PyFrozenSet, PyGenericAlias, PyIterator, PyString, PyTuple,
     PyTupleMethods, PyType,
 };
-#[cfg(not(Py_3_15))]
-use pyo3::{PyErr, PyTypeInfo};
 
 pub static DECIMAL_TYPE: PyImportable = PyImportable::new("decimal", "Decimal");
 pub static FRACTION_TYPE: PyImportable = PyImportable::new("fractions", "Fraction");
@@ -81,6 +84,119 @@ impl CBORTag {
             value: value.unbind(),
         }
     }
+}
+
+impl Drop for CBORTag {
+    /// Frees a chain of directly nested tags iteratively.
+    ///
+    /// Each tag would otherwise release its value from its own destructor, one native stack frame
+    /// per nesting level, so freeing a decoded value with a few hundred thousand nested tags
+    /// overflowed the stack. Every tag in the chain that nothing else references has its value
+    /// detached before it is released, so each release only frees one level.
+    fn drop(&mut self) {
+        Python::attach(|py| {
+            let mut next = replace(&mut self.value, py.None());
+            loop {
+                let inner = match next.bind(py).cast::<CBORTag>() {
+                    // SAFETY: `next` is a valid, owned reference to a live object
+                    Ok(tag) if unsafe { pyo3::ffi::Py_REFCNT(next.as_ptr()) } == 1 => {
+                        match tag.try_borrow_mut() {
+                            Ok(mut tag) => replace(&mut tag.value, py.None()),
+                            Err(_) => break,
+                        }
+                    }
+                    _ => break,
+                };
+                // `next` now holds a tag whose value is None, so releasing it does not recurse
+                next = inner;
+            }
+        });
+    }
+}
+
+/// Wraps a byte string that is already encoded CBOR, so that the encoder writes it to the output
+/// verbatim instead of encoding it as a byte string.
+///
+/// This lets callers splice in data items whose exact bytes must be preserved (for example
+/// because they are covered by a hash or a signature), or that were encoded by other means.
+/// The bytes are not validated: they should hold exactly one well-formed data item, or the
+/// output will not decode as intended. Pre-encoded data does not take part in value sharing or
+/// string referencing.
+///
+/// :param data: the encoded CBOR data item (any bytes-like object)
+#[pyclass(frozen, module = "cbor2")]
+pub struct CBORPreEncoded {
+    pub data: Py<PyBytes>,
+}
+
+#[pymethods]
+impl CBORPreEncoded {
+    #[new]
+    pub fn new(data: &Bound<'_, PyAny>) -> PyResult<Self> {
+        let py = data.py();
+        let bytes = if let Ok(bytes) = data.cast::<PyBytes>() {
+            bytes.clone()
+        } else if let Ok(buffer) = PyBuffer::<u8>::get(data) {
+            PyBytes::new_with(py, buffer.item_count(), |target| {
+                buffer.copy_to_slice(py, target)
+            })?
+        } else {
+            return Err(PyTypeError::new_err(format!(
+                "a bytes-like object is required, not '{}'",
+                data.get_type().qualname()?
+            )));
+        };
+        Ok(Self {
+            data: bytes.unbind(),
+        })
+    }
+
+    /// The pre-encoded CBOR data (:class:`bytes`).
+    #[getter]
+    fn data(&self, py: Python<'_>) -> Py<PyBytes> {
+        self.data.clone_ref(py)
+    }
+
+    fn __bytes__(&self, py: Python<'_>) -> Py<PyBytes> {
+        self.data.clone_ref(py)
+    }
+
+    fn __richcmp__<'py>(
+        &self,
+        py: Python<'py>,
+        other: &Bound<'py, PyAny>,
+        op: CompareOp,
+    ) -> PyResult<Bound<'py, PyAny>> {
+        match (other.cast::<CBORPreEncoded>(), op) {
+            (Ok(other), CompareOp::Eq | CompareOp::Ne) => {
+                let equal = self.data.bind(py).as_bytes() == other.get().data.bind(py).as_bytes();
+                (equal == matches!(op, CompareOp::Eq)).into_bound_py_any(py)
+            }
+            _ => PyNotImplemented::get(py).into_bound_py_any(py),
+        }
+    }
+
+    fn __hash__(&self, py: Python<'_>) -> PyResult<isize> {
+        self.data.bind(py).hash()
+    }
+
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        Ok(format!("CBORPreEncoded({})", self.data.bind(py).repr()?))
+    }
+}
+
+/// Creates a :exc:`CBORDecodeError` (or :exc:`CBORDecodeEOF`) that reports the byte offset at
+/// which the problem was found, both in its message and as its ``offset`` attribute.
+pub fn decode_error_at(py: Python<'_>, message: &str, offset: usize, eof: bool) -> PyErr {
+    let message = format!("{message} (at offset {offset})");
+    let err = if eof {
+        CBORDecodeEOF::new_err(message)
+    } else {
+        CBORDecodeError::new_err(message)
+    };
+    // Setting an attribute on a fresh exception instance cannot fail
+    let _ = err.value(py).setattr(intern!(py, "offset"), offset);
+    err
 }
 
 #[pymethods]
