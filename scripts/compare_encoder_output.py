@@ -4,9 +4,16 @@ Record the encoder's output for a corpus of values, and compare two such recordi
 This is used to check that a change to the encoder keeps its output byte-identical: install the
 old build in one environment and the new build in another, record with each, then diff::
 
-    PYTHONHASHSEED=0 old-env/bin/python scripts/compare_encoder_output.py record old.txt
-    PYTHONHASHSEED=0 new-env/bin/python scripts/compare_encoder_output.py record new.txt
+    PYTHONHASHSEED=0 old-env/bin/python scripts/compare_encoder_output.py record old.txt \\
+        --tests old-checkout/tests
+    PYTHONHASHSEED=0 new-env/bin/python scripts/compare_encoder_output.py record new.txt \\
+        --tests old-checkout/tests
     python scripts/compare_encoder_output.py diff old.txt new.txt
+
+Both recordings must run the same test files, so ``--tests`` points at the old checkout's tests
+for both builds: the new checkout's tests may use options or behaviour the old build does not
+have (so the old build fails them), and any tests added or changed by the change would make the
+two recordings cover different cases.
 
 The corpus has two parts:
 
@@ -19,7 +26,9 @@ The corpus has two parts:
 
 Each line of a recording is ``<case id>\t<hex output>`` or ``<case id>\tERR <type>: <message>``.
 ``PYTHONHASHSEED`` must be the same for both recordings, as it decides the iteration order of
-sets.
+sets. Before Python 3.12 the hash of ``None`` is derived from its address, so a set that contains
+``None`` can still iterate in a different order in two runs of the same build: compare on 3.12 or
+later, or decode the differing outputs to confirm that only such a set's order changed.
 """
 
 from __future__ import annotations
