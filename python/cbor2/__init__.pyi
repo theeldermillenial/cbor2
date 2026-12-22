@@ -67,6 +67,8 @@ class CBOREncoder:
     date_as_datetime: bool
     string_referencing: bool
     indefinite_containers: bool
+    @property
+    def max_depth(self) -> int: ...
     def __new__(
         cls,
         fp: IO[bytes],
@@ -80,6 +82,7 @@ class CBOREncoder:
         date_as_datetime: bool = ...,
         string_referencing: bool = ...,
         indefinite_containers: bool = ...,
+        max_depth: int = ...,
     ) -> Self: ...
     fp: IO[bytes]
     def flush(self) -> None: ...
@@ -279,6 +282,7 @@ def dump(
     date_as_datetime: bool = ...,
     string_referencing: bool = ...,
     indefinite_containers: bool = ...,
+    max_depth: int = ...,
 ) -> None: ...
 def dumps(
     obj: object,
@@ -292,6 +296,7 @@ def dumps(
     date_as_datetime: bool = ...,
     string_referencing: bool = ...,
     indefinite_containers: bool = ...,
+    max_depth: int = ...,
 ) -> bytes: ...
 def load(
     fp: IO[bytes],
