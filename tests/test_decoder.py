@@ -2325,6 +2325,9 @@ class TestTrailingData:
 def test_deep_nesting(head: bytes, tail: bytes, immutable: bool) -> None:
     # The decoder keeps its own stack, so the depth is limited only by max_depth; freeing the
     # result must not recurse either
+    if immutable and head in (b"\x81", b"\x9f") and platform.python_implementation() == "PyPy":
+        pytest.skip("PyPy's C API emulation converts nested tuples recursively")
+
     depth = 1_000_000
     data = head * depth + b"\x00" + tail * depth
     value = loads(data, max_depth=depth + 1, immutable=immutable)
