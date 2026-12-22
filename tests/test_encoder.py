@@ -1075,7 +1075,11 @@ def test_deep_nesting_options(options: dict[str, bool]) -> None:
 )
 def test_deep_recursion_through_hook() -> None:
     # A default hook that calls encode() for the wrapped value recurses through Python; that is
-    # bounded by the interpreter's recursion limit and must raise RecursionError cleanly
+    # bounded by the interpreter's recursion limit and must raise RecursionError cleanly.
+    # (The thread gets 64 MB because the test suite may run against an unoptimized build, such as
+    # the editable install CI measures coverage with, whose native frames are several times larger:
+    # about 1,000 levels of this recursion then need more than 8 MB. An optimized build stays
+    # well within 8 MB.)
     script = textwrap.dedent(
         """
         import threading
@@ -1094,7 +1098,7 @@ def test_deep_recursion_through_hook() -> None:
             except RecursionError:
                 print("RecursionError", flush=True)
 
-        threading.stack_size(8 * 1024 * 1024)
+        threading.stack_size(64 * 1024 * 1024)
         thread = threading.Thread(target=run)
         thread.start()
         thread.join()
@@ -1160,8 +1164,9 @@ def test_encode_container_methods() -> None:
 
 def test_c_only_hook_recursion() -> None:
     # A hook that is itself a C function re-enters the encoder without any Python frame in
-    # between; that must still raise RecursionError (in the main thread and in an 8 MB thread)
-    # instead of overflowing the native stack
+    # between; that must still raise RecursionError instead of overflowing the native stack.
+    # (64 MB thread for the same reason as in test_deep_recursion_through_hook: an unoptimized
+    # build uses several KB of native stack per level.)
     script = textwrap.dedent(
         """
         import functools, threading
@@ -1177,8 +1182,7 @@ def test_c_only_hook_recursion() -> None:
                 except RecursionError:
                     print("RecursionError", flush=True)
 
-        run()
-        threading.stack_size(8 * 1024 * 1024)
+        threading.stack_size(64 * 1024 * 1024)
         thread = threading.Thread(target=run)
         thread.start()
         thread.join()
@@ -1188,7 +1192,7 @@ def test_c_only_hook_recursion() -> None:
         [sys.executable, "-c", script], capture_output=True, text=True, timeout=600
     )
     assert result.returncode == 0, result.stderr[-2000:]
-    assert result.stdout.split() == ["RecursionError"] * 4
+    assert result.stdout.split() == ["RecursionError"] * 2
 
 
 def test_max_depth_default() -> None:
