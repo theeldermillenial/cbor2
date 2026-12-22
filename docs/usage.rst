@@ -334,6 +334,16 @@ lexicographic key order of the core deterministic encoding of RFC 8949 section 4
 that need that order (or any order of their own) should pass the keys in that order with
 ``canonical=False``, which keeps the iteration order of the mapping.
 
+Nesting depth
+-------------
+
+Like the decoder, the encoder keeps an explicit stack instead of recursing, so arrays, maps, sets
+and semantic tags can be nested as deeply as memory allows; the encoder has no depth limit of its
+own. To read such output back, raise the decoder's ``max_depth`` accordingly. Recursion that goes
+through Python code, such as an ``encoders`` or ``default`` hook calling
+:meth:`CBOREncoder.encode` for a nested value, is bounded by the interpreter's recursion limit
+and raises :exc:`RecursionError` when that is exceeded.
+
 Use Cases
 ---------
 

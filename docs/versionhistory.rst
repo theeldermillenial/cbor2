@@ -5,8 +5,8 @@ Version history
 
 This library adheres to `Semantic Versioning 2.0 <http://semver.org/>`_.
 
-**6.1.5.post5** (fork release: 6.1.5.post4 plus token reading, strict decoding options and
-pre-encoded data)
+**6.1.5.post5** (fork release: 6.1.5.post4 plus token reading, strict decoding options,
+pre-encoded data and an iterative encoder)
 
 - Added :class:`CBORTokenReader`, which reads a buffer one token (data item head) at a time and
   reports each as a :class:`CBORToken` with its major type, argument, decoded scalar value,
@@ -34,6 +34,22 @@ pre-encoded data)
   iteratively. With a raised ``max_depth``, values nested a million levels deep now decode and are
   freed without error
 - Documented the encoder's preferred and canonical serialization behaviour
+- Fixed the encoder overflowing the native stack on deeply nested values: it recursed once per
+  nesting level, so on an 8 MB thread stack around ten thousand levels of arrays or maps raised a
+  :exc:`RecursionError` (after printing "Exception ignored" messages), and a long chain of
+  :class:`CBORTag` objects aborted the interpreter with "Unrecoverable stack overflow" (on Python
+  3.10 any of them crashed the process). Arrays, maps, sets and tags are now encoded from an
+  explicit stack, so values nested a million levels deep encode without error. The output is
+  byte-identical to before
+- Errors raised while checking whether a value is a mapping or a sequence (an ``isinstance()``
+  check against :class:`collections.abc.Mapping` / :class:`collections.abc.Sequence`) are now
+  propagated instead of being printed as "Exception ignored" and discarded
+- Re-entering the encoder through Python (``encoders``/``default`` hooks calling
+  :meth:`CBOREncoder.encode`, the canonical sort keys, the standard library type encoders) is now
+  guarded by the interpreter's recursion check, so runaway recursion there raises
+  :exc:`RecursionError`
+- :meth:`CBOREncoder.encode_array` and :meth:`CBOREncoder.encode_map` raise :exc:`TypeError` with
+  an "expected a sequence"/"expected a mapping" message when given another type
 
 **6.1.5.post4** (fork release: 6.1.5.post3 plus the indefinite string and map hooks)
 

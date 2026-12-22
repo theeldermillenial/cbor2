@@ -1,5 +1,9 @@
+import json
+import platform
 import re
+import subprocess
 import sys
+import textwrap
 from binascii import unhexlify
 from collections import OrderedDict
 from collections.abc import Set
@@ -962,3 +966,190 @@ class TestPreEncoded:
             encoder.encode(None)
 
         assert dumps(CBORPreEncoded(b"\x01"), encoders={CBORPreEncoded: encode_as_null}) == b"\xf6"
+
+
+# Runs in a subprocess, so that a native stack overflow cannot take the test run down with it.
+# The value is encoded in a thread with an 8 MB stack: the recursive encoder used to overflow
+# such a stack at a few thousand levels (as a swallowed RecursionError or an interpreter abort).
+DEEP_NESTING_SCRIPT = textwrap.dedent(
+    """
+    import json, sys, threading
+    from collections.abc import Mapping, Sequence
+    from cbor2 import CBORTag, dumps, loads
+
+    kind, depth, options = sys.argv[1], int(sys.argv[2]), json.loads(sys.argv[3])
+
+    def build():
+        value = "leaf"
+        for _ in range(depth):
+            if kind == "array":
+                value = [value]
+            elif kind == "map":
+                value = {"k": value}
+            elif kind == "tag":
+                value = CBORTag(1000, value)
+            elif kind == "frozenset":
+                value = frozenset({value})
+            else:
+                value = [1, {"k": CBORTag(1000, (value, "leaf"))}]
+        return value
+
+    def same(a, b):
+        # Iterative structural comparison (== would recurse)
+        stack = [(a, b)]
+        while stack:
+            a, b = stack.pop()
+            if isinstance(a, CBORTag):
+                if not isinstance(b, CBORTag) or a.tag != b.tag:
+                    return False
+                stack.append((a.value, b.value))
+            elif isinstance(a, Mapping):
+                if not isinstance(b, Mapping) or list(a) != list(b):
+                    return False
+                stack.extend((a[key], b[key]) for key in a)
+            elif isinstance(a, (Sequence, frozenset)) and not isinstance(a, str):
+                if type(b) not in (list, tuple, set, frozenset) or len(a) != len(b):
+                    return False
+                stack.extend(zip(a, b))
+            elif a != b:
+                return False
+        return True
+
+    def run():
+        value = build()
+        try:
+            encoded = dumps(value, **options)
+        except BaseException as exc:
+            print(f"{type(exc).__name__}: {exc}", flush=True)
+            return
+        decoded = loads(encoded, max_depth=4 * depth + 10)
+        print("round trip ok" if same(value, decoded) else "round trip MISMATCH", flush=True)
+
+    threading.stack_size(8 * 1024 * 1024)
+    thread = threading.Thread(target=run)
+    thread.start()
+    thread.join()
+    """
+)
+
+
+def run_deep_nesting_script(kind: str, depth: int, **options: object) -> str:
+    result = subprocess.run(
+        [sys.executable, "-c", DEEP_NESTING_SCRIPT, kind, str(depth), json.dumps(options)],
+        capture_output=True,
+        text=True,
+        timeout=600,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert "Exception ignored" not in result.stderr, result.stderr[-2000:]
+    return result.stdout.strip()
+
+
+@pytest.mark.parametrize("kind", ["array", "map", "tag", "frozenset", "mixed"])
+def test_deep_nesting(kind: str) -> None:
+    # Containers and tags are encoded from an explicit stack, so the nesting depth is limited
+    # only by memory, and the output decodes back to the same value
+    depth = 300_000 if kind == "mixed" else 1_000_000
+    assert run_deep_nesting_script(kind, depth) == "round trip ok"
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        pytest.param({"canonical": True}, id="canonical"),
+        pytest.param({"value_sharing": True}, id="value_sharing"),
+        pytest.param({"string_referencing": True}, id="string_referencing"),
+        pytest.param({"indefinite_containers": True}, id="indefinite_containers"),
+    ],
+)
+def test_deep_nesting_options(options: dict[str, bool]) -> None:
+    assert run_deep_nesting_script("mixed", 300_000, **options) == "round trip ok"
+
+
+@pytest.mark.skipif(
+    platform.python_implementation() == "PyPy",
+    reason="PyPy's C API emulation aborts on deep recursion through extension modules",
+)
+def test_deep_recursion_through_hook() -> None:
+    # A default hook that calls encode() for the wrapped value recurses through Python; that is
+    # bounded by the interpreter's recursion limit and must raise RecursionError cleanly
+    script = textwrap.dedent(
+        """
+        import threading
+        from cbor2 import dumps
+
+        class Wrapper:
+            def __init__(self, value):
+                self.value = value
+
+        def run():
+            value = None
+            for _ in range(100_000):
+                value = Wrapper(value)
+            try:
+                dumps(value, default=lambda encoder, obj: encoder.encode(obj.value))
+            except RecursionError:
+                print("RecursionError", flush=True)
+
+        threading.stack_size(8 * 1024 * 1024)
+        thread = threading.Thread(target=run)
+        thread.start()
+        thread.join()
+        """
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script], capture_output=True, text=True, timeout=600
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert "Exception ignored" not in result.stderr, result.stderr[-2000:]
+    assert result.stdout.strip() == "RecursionError"
+
+
+def test_deep_nesting_error_restores_state() -> None:
+    # A failure deep inside nested containers must unwind every level: the next item encoded
+    # with the same encoder starts a fresh string reference namespace and shared value registry
+    fp = BytesIO()
+    encoder = CBOREncoder(fp, string_referencing=True, value_sharing=True)
+    value: object = [object()]
+    for _ in range(10_000):
+        value = [{"key": CBORTag(1000, value)}]
+
+    with pytest.raises(CBOREncodeError, match="cannot encode type"):
+        encoder.encode(value)
+
+    # (Output already flushed to fp before the failure stays there)
+    item = ["abc", "abc", ["abc"]]
+    encoder.encode(item)
+    assert fp.getvalue().endswith(dumps(item, string_referencing=True, value_sharing=True))
+
+
+def test_isinstance_error_propagates() -> None:
+    # An error raised while checking whether a value is a mapping or a sequence used to be
+    # printed as "Exception ignored" and then discarded
+    class Broken:
+        @property  # type: ignore[misc]
+        def __class__(self) -> type:
+            raise ValueError("broken __class__")
+
+    with pytest.raises(ValueError, match="broken __class__"):
+        dumps(Broken())
+
+
+def test_encode_array_and_map_type_checks() -> None:
+    encoder = CBOREncoder(BytesIO())
+    with pytest.raises(TypeError, match="expected a sequence"):
+        encoder.encode_array(1)  # type: ignore[arg-type]
+
+    with pytest.raises(TypeError, match="expected a mapping"):
+        encoder.encode_map([])  # type: ignore[arg-type]
+
+
+def test_encode_container_methods() -> None:
+    fp = BytesIO()
+    encoder = CBOREncoder(fp)
+    encoder.encode_array([1, [2]])
+    encoder.encode_map({"a": [1]})
+    encoder.encode_semantic(1000, [1])
+    encoder.encode_set({1})
+    encoder.encode_frozenset(frozenset({2}))
+    assert fp.getvalue() == unhexlify("82018102a161618101d903e88101d901028101d901028102")
