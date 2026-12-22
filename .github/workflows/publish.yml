@@ -37,10 +37,10 @@ jobs:
           - macos-latest       # macOS arm64
     runs-on: ${{ matrix.os }}
     steps:
+    # Shallow checkout on purpose: a tag build sees its tag and gets that exact version, while
+    # a PR build sees no tags and gets a placeholder version. With full history, setuptools_scm's
+    # post-release scheme turns a .postN tag into an invalid version such as 6.1.5.post4.post2.
     - uses: actions/checkout@v7
-      with:
-        # setuptools_scm derives the version from the latest tag
-        fetch-depth: 0
     - name: Install the Rust toolchain
       uses: actions-rs/toolchain@v1
       if: runner.os == 'Windows'
@@ -66,8 +66,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
-      with:
-        fetch-depth: 0
     - name: Set up Python
       uses: actions/setup-python@v7
       with:
