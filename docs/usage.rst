@@ -337,12 +337,35 @@ that need that order (or any order of their own) should pass the keys in that or
 Nesting depth
 -------------
 
-Like the decoder, the encoder keeps an explicit stack instead of recursing, so arrays, maps, sets
-and semantic tags can be nested as deeply as memory allows; the encoder has no depth limit of its
-own. To read such output back, raise the decoder's ``max_depth`` accordingly. Recursion that goes
-through Python code, such as an ``encoders`` or ``default`` hook calling
+Like the decoder, the encoder keeps an explicit stack instead of recursing, so the depth of the
+values it can encode does not depend on the size of the native stack. It is limited by the
+``max_depth`` option of :func:`dumps`, :func:`dump` and :class:`CBOREncoder` instead, which
+defaults to 100,000 levels. A value nested deeper raises :exc:`CBOREncodeValueError` ("maximum
+container nesting depth (100000) exceeded") before anything of the offending container is written;
+the levels already open are unwound, so the encoder can be used again afterwards.
+
+``max_depth`` counts arrays, maps and semantic tags (including those the encoder writes for
+standard types, such as tag 2 around a bignum; a set is tag 258 around an array, so two levels)
+the same way the decoder's ``max_depth`` does, so output written with a given ``max_depth`` reads
+back with the same ``max_depth``. The one exception is the string namespace tag 256 that
+``string_referencing=True`` puts around the outermost container, which only the decoder counts.
+
+The limit exists for containers that never end: a custom :class:`~collections.abc.Sequence` or
+:class:`~collections.abc.Mapping` whose element is a fresh instance of itself has no cycle for the
+encoder to detect, and would otherwise grow the stack until memory runs out. Each open level
+costs a 48-byte stack frame plus the iterator over its container and, without value sharing, a
+cycle detection entry: about 200 bytes for nested lists, and 400 to 1,300 bytes for a lazily
+generated container whose instances the encoder keeps alive. With the default, such a value fails
+after roughly 0.1 to 0.2 seconds and 40 to 130 MB in our measurements, while values more than ten
+times deeper than the recursive encoder could handle (it failed below 10,000 levels on an 8 MB
+stack) still encode. Pass a larger
+``max_depth`` to encode deeper values, for example ``max_depth=1_000_000`` for a million nested
+lists, and raise the decoder's ``max_depth`` accordingly to read them back.
+
+Recursion that goes through Python code, such as an ``encoders`` or ``default`` hook calling
 :meth:`CBOREncoder.encode` for a nested value, is bounded by the interpreter's recursion limit
-and raises :exc:`RecursionError` when that is exceeded.
+and raises :exc:`RecursionError` when that is exceeded. Levels opened by such hooks count towards
+``max_depth`` as well.
 
 Use Cases
 ---------

@@ -39,15 +39,21 @@ pre-encoded data and an iterative encoder)
   :exc:`RecursionError` (after printing "Exception ignored" messages), and a long chain of
   :class:`CBORTag` objects aborted the interpreter with "Unrecoverable stack overflow" (on Python
   3.10 any of them crashed the process). Arrays, maps, sets and tags are now encoded from an
-  explicit stack, so values nested a million levels deep encode without error. The output is
+  explicit stack, so the native stack no longer limits the nesting depth. The output is
   byte-identical to before
+- Added the ``max_depth`` option to :func:`dumps`, :func:`dump` and :class:`CBOREncoder` (default
+  100,000): a value nested deeper (counting arrays, maps and semantic tags as the decoder does)
+  raises :exc:`CBOREncodeValueError` instead of growing the encoder's stack without bound, which a
+  custom sequence or mapping that yields a fresh instance of itself would otherwise do until
+  memory ran out. Values nested a million levels deep encode with ``max_depth=1_000_000``
 - Errors raised while checking whether a value is a mapping or a sequence (an ``isinstance()``
   check against :class:`collections.abc.Mapping` / :class:`collections.abc.Sequence`) are now
   propagated instead of being printed as "Exception ignored" and discarded
-- Re-entering the encoder through Python (``encoders``/``default`` hooks calling
-  :meth:`CBOREncoder.encode`, the canonical sort keys, the standard library type encoders) is now
-  guarded by the interpreter's recursion check, so runaway recursion there raises
-  :exc:`RecursionError`
+- Re-entering the encoder (``encoders``/``default`` hooks calling :meth:`CBOREncoder.encode`, the
+  canonical sort keys) is now guarded by the interpreter's recursion check, so runaway recursion
+  there raises :exc:`RecursionError`, also when the hook is a C function such as
+  ``default=CBOREncoder.encode`` (which used to crash on CPython 3.12 and 3.13). On CPython 3.10
+  and 3.11 a hook written in Python reaches the same nesting depth as before
 - :meth:`CBOREncoder.encode_array` and :meth:`CBOREncoder.encode_map` raise :exc:`TypeError` with
   an "expected a sequence"/"expected a mapping" message when given another type
 

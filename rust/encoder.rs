@@ -14,6 +14,8 @@ use pyo3::types::{
     PyIterator, PyList, PyMapping, PyNone, PySequence, PySet, PyString, PyTuple, PyType,
 };
 use pyo3::{IntoPyObjectExt, Py, PyAny, intern, pyclass};
+#[cfg(not(any(Py_3_14, PyPy)))]
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::mem::{swap, take};
 
@@ -52,7 +54,9 @@ struct TagClose {
 /// exhausted the thread's stack: depending on where that happened, the RecursionError was either
 /// swallowed (and printed as "Exception ignored") or the interpreter aborted with "Unrecoverable
 /// stack overflow". Arrays, maps, sets and tags are now encoded from this heap-allocated stack
-/// instead, so the nesting depth is limited only by memory.
+/// instead, so the nesting depth is limited by the encoder's ``max_depth`` rather than by the
+/// native stack. (A frame is 48 bytes on 64-bit platforms; each open level also keeps an iterator
+/// over its container alive and, without value sharing, a cycle-detection entry.)
 enum Frame<'py> {
     Array {
         items: Bound<'py, PyIterator>,
@@ -81,32 +85,102 @@ enum Shared {
     Referenced,
 }
 
-/// Guards one (re-entrant) run of the encoding loop with ``Py_EnterRecursiveCall``.
+/// Guards a re-entrant run of the encoding loop with ``Py_EnterRecursiveCall``.
 ///
-/// The loop itself no longer recurses, but it can still be re-entered through Python: from an
-/// ``encoders``/``default`` hook that calls :meth:`CBOREncoder.encode`, from the sort key used for
-/// canonical maps and sets, or from the encoders of standard library types. Each such re-entry
-/// counts as one level here, so runaway recursion through those paths raises
-/// :exc:`RecursionError` (checked against the interpreter's own recursion or stack limit)
-/// instead of overflowing the native stack.
-struct RecursionGuard;
+/// The loop itself no longer recurses, but it can still be re-entered: from an
+/// ``encoders``/``default`` hook that calls :meth:`CBOREncoder.encode`, or from the sort key used
+/// for canonical maps and sets. Without a check, runaway recursion through those paths would
+/// overflow the native stack instead of raising :exc:`RecursionError`.
+///
+/// On CPython 3.14 and later (and on PyPy) every run is checked: ``Py_EnterRecursiveCall`` there
+/// measures the remaining native stack, so the check is exact and costs nothing in depth.
+///
+/// On CPython 3.10 to 3.13 it decrements a counter. A hook written in Python is already counted
+/// by the interpreter once per nesting step (3.10 and 3.11 share the counter with Python frames;
+/// 3.12 and 3.13 count each call from C into Python against their C recursion limit), and
+/// counting the encoding loop as well would halve the nesting depth reachable through hooks on
+/// 3.10 and 3.11. So a run is only counted when no Python frame was entered since the enclosing
+/// run on this thread started, i.e. for re-entries through C code alone: the canonical sort key
+/// (``sorted()`` calling :meth:`encode_sortable_key`), or a hook that is itself a C function such
+/// as ``default=CBOREncoder.encode``. Such a re-entry uses about 1 KiB of native stack, more than
+/// the C frames 3.12 and 3.13 calibrated their 10,000-call limit for (8 MiB at 800 bytes), so
+/// there it is counted :data:`C_ONLY_REENTRY_COST` times.
+struct RecursionGuard {
+    /// How many times ``Py_EnterRecursiveCall`` was entered (and has to be left again)
+    counted: usize,
+    /// The Python frame of the enclosing run (``None`` if this is the outermost run on this
+    /// thread), restored when this run ends
+    #[cfg(not(any(Py_3_14, PyPy)))]
+    outer_frame: Option<*mut ffi::PyFrameObject>,
+}
+
+/// See :class:`RecursionGuard`
+#[cfg(all(Py_3_12, not(any(Py_3_14, PyPy))))]
+const C_ONLY_REENTRY_COST: usize = 4;
+#[cfg(not(any(Py_3_12, PyPy)))]
+const C_ONLY_REENTRY_COST: usize = 1;
+
+#[cfg(not(any(Py_3_14, PyPy)))]
+thread_local! {
+    /// The Python frame that the innermost active run of the encoding loop on this thread was
+    /// entered from (``None`` while no run is active)
+    static RUN_FRAME: Cell<Option<*mut ffi::PyFrameObject>> = const { Cell::new(None) };
+}
 
 impl RecursionGuard {
-    fn enter(py: Python<'_>) -> PyResult<Self> {
-        // SAFETY: the token proves we are attached to the interpreter; the message is a static
-        // NUL-terminated string
-        if unsafe { ffi::Py_EnterRecursiveCall(c" in CBOREncoder.encode".as_ptr()) } != 0 {
-            Err(PyErr::fetch(py))
-        } else {
-            Ok(Self)
+    /// Enter ``Py_EnterRecursiveCall`` ``times`` times; on failure, leave the ones entered.
+    fn count(py: Python<'_>, times: usize) -> PyResult<usize> {
+        for entered in 0..times {
+            // SAFETY: the token proves we are attached to the interpreter; the message is a
+            // static NUL-terminated string
+            if unsafe { ffi::Py_EnterRecursiveCall(c" in CBOREncoder.encode".as_ptr()) } != 0 {
+                for _ in 0..entered {
+                    // SAFETY: paired with a successful Py_EnterRecursiveCall above
+                    unsafe { ffi::Py_LeaveRecursiveCall() }
+                }
+                return Err(PyErr::fetch(py));
+            }
         }
+        Ok(times)
+    }
+
+    #[cfg(any(Py_3_14, PyPy))]
+    fn enter(py: Python<'_>) -> PyResult<Self> {
+        Ok(Self {
+            counted: Self::count(py, 1)?,
+        })
+    }
+
+    #[cfg(not(any(Py_3_14, PyPy)))]
+    fn enter(py: Python<'_>) -> PyResult<Self> {
+        // SAFETY: we are attached to the interpreter; the result is a borrowed reference that is
+        // only compared, never dereferenced
+        let frame = unsafe { ffi::PyEval_GetFrame() };
+        let outer_frame = RUN_FRAME.get();
+        // Count this run only if it was entered from the same Python frame as the enclosing run
+        // (there is no Python frame in between for the interpreter to count)
+        let c_only = outer_frame.is_some_and(|outer| outer == frame || frame.is_null());
+        let counted = if c_only {
+            Self::count(py, C_ONLY_REENTRY_COST)?
+        } else {
+            0
+        };
+        RUN_FRAME.set(Some(frame));
+        Ok(Self {
+            counted,
+            outer_frame,
+        })
     }
 }
 
 impl Drop for RecursionGuard {
     fn drop(&mut self) {
-        // SAFETY: paired with the successful Py_EnterRecursiveCall in enter()
-        unsafe { ffi::Py_LeaveRecursiveCall() }
+        #[cfg(not(any(Py_3_14, PyPy)))]
+        RUN_FRAME.set(self.outer_frame);
+        for _ in 0..self.counted {
+            // SAFETY: paired with a successful Py_EnterRecursiveCall in enter()
+            unsafe { ffi::Py_LeaveRecursiveCall() }
+        }
     }
 }
 
@@ -183,6 +257,9 @@ pub fn shareable_encoder<'py>(
 ///     set to :data:`True` to allow more efficient serializing of repeated string values
 /// :param indefinite_containers:
 ///     encode containers as indefinite (use stop code instead of specifying length)
+/// :param max_depth:
+///     maximum number of nested arrays, maps and semantic tags (a set counts as two: tag 258 and
+///     its array); a deeper value raises :exc:`CBOREncodeValueError`
 #[pyclass(module = "cbor2")]
 pub struct CBOREncoder {
     fp: Option<Py<PyAny>>,
@@ -219,6 +296,14 @@ pub struct CBOREncoder {
     string_references: HashMap<String, usize>,
     bytes_references: HashMap<Vec<u8>, usize>,
     encode_depth: usize,
+
+    /// The maximum number of nested arrays, maps and semantic tags
+    #[pyo3(get)]
+    max_depth: usize,
+
+    /// The number of arrays, maps and semantic tags currently open, across all (re-entrant) runs
+    /// of the encoding loop
+    nesting_depth: usize,
 }
 
 const MAX_BUFFER_SIZE: usize = 4096;
@@ -235,6 +320,7 @@ impl CBOREncoder {
         date_as_datetime: bool,
         string_referencing: bool,
         indefinite_containers: bool,
+        max_depth: usize,
     ) -> PyResult<Self> {
         let mut instance = Self {
             fp: None,
@@ -254,6 +340,8 @@ impl CBOREncoder {
             string_references: HashMap::new(),
             bytes_references: HashMap::new(),
             encode_depth: 0,
+            max_depth,
+            nesting_depth: 0,
         };
         if let Some(fp) = fp {
             instance.set_fp(fp)?;
@@ -465,6 +553,23 @@ impl CBOREncoder {
         Ok(())
     }
 
+    /// Raise :exc:`CBOREncodeValueError` if opening one more array, map or semantic tag would
+    /// exceed ``max_depth``. Called before anything of the container or tag has been written.
+    ///
+    /// ``nesting_depth`` is incremented when a container or tag is opened (in
+    /// :meth:`open_container` and :meth:`open_semantic`) and decremented when it is closed (in
+    /// :meth:`close_container` and :meth:`restore_semantic`), on success and on error alike.
+    fn check_depth(&self) -> PyResult<()> {
+        if self.nesting_depth >= self.max_depth {
+            Err(CBOREncodeValueError::new_err(format!(
+                "maximum container nesting depth ({}) exceeded",
+                self.max_depth
+            )))
+        } else {
+            Ok(())
+        }
+    }
+
     /// Return the next value to encode inside the given frame, or ``None`` if it is complete.
     fn next_child<'py>(frame: &mut Frame<'py>) -> PyResult<Option<Bound<'py, PyAny>>> {
         match frame {
@@ -609,20 +714,30 @@ impl CBOREncoder {
         slf: &Bound<'_, Self>,
         obj: &Bound<'_, PyAny>,
     ) -> PyResult<Option<ContainerClose>> {
-        let old_string_namespacing = slf.borrow().string_namespacing;
+        let old_string_namespacing = {
+            let this = slf.borrow();
+            this.check_depth()?;
+            this.string_namespacing
+        };
         if old_string_namespacing {
             // Create a new string reference domain
             slf.borrow_mut().encode_length(slf.py(), 6, Some(256))?;
         }
 
-        slf.borrow_mut().string_namespacing = false;
+        {
+            let mut this = slf.borrow_mut();
+            this.string_namespacing = false;
+            this.nesting_depth += 1;
+        }
         match Self::begin_shared(slf, obj) {
             Ok(Shared::Body(unshare_id)) => Ok(Some(ContainerClose {
                 old_string_namespacing,
                 unshare_id,
             })),
             result => {
-                slf.borrow_mut().string_namespacing = old_string_namespacing;
+                let mut this = slf.borrow_mut();
+                this.string_namespacing = old_string_namespacing;
+                this.nesting_depth -= 1;
                 result.map(|_| None)
             }
         }
@@ -634,7 +749,9 @@ impl CBOREncoder {
         result: PyResult<()>,
     ) -> PyResult<()> {
         Self::unshare(slf, close.unshare_id);
-        slf.borrow_mut().string_namespacing = close.old_string_namespacing;
+        let mut this = slf.borrow_mut();
+        this.string_namespacing = close.old_string_namespacing;
+        this.nesting_depth -= 1;
         result
     }
 
@@ -727,6 +844,8 @@ impl CBOREncoder {
         obj: &Bound<'py, PyAny>,
         stack: &mut Vec<Frame<'py>>,
     ) -> PyResult<()> {
+        // (Checked here as well, so that a set that is too deep is not sorted first)
+        slf.borrow().check_depth()?;
         let py = slf.py();
         let content = if slf.borrow().canonical {
             let kwargs = PyDict::new(py);
@@ -749,6 +868,8 @@ impl CBOREncoder {
     ) -> PyResult<()> {
         let close = {
             let mut this = slf.borrow_mut();
+            this.check_depth()?;
+            this.nesting_depth += 1;
             let old_string_referencing = this.string_referencing;
             // A nested stringref-namespace (tag 256) starts its own index space, so the outer
             // namespace has to be set aside for the duration of the tagged value and restored
@@ -784,6 +905,7 @@ impl CBOREncoder {
 
     fn restore_semantic(slf: &Bound<'_, Self>, close: TagClose) {
         let mut this = slf.borrow_mut();
+        this.nesting_depth -= 1;
         this.string_referencing = close.old_string_referencing;
         if let Some(references) = close.outer_references {
             let (strings, bytes) = *references;
@@ -938,7 +1060,8 @@ impl CBOREncoder {
         canonical = false,
         date_as_datetime = false,
         string_referencing = false,
-        indefinite_containers = false
+        indefinite_containers = false,
+        max_depth = 100000
     ))]
     pub fn new(
         fp: &Bound<'_, PyAny>,
@@ -951,6 +1074,7 @@ impl CBOREncoder {
         date_as_datetime: bool,
         string_referencing: bool,
         indefinite_containers: bool,
+        max_depth: usize,
     ) -> PyResult<Self> {
         CBOREncoder::new_internal(
             Some(fp),
@@ -963,6 +1087,7 @@ impl CBOREncoder {
             date_as_datetime,
             string_referencing,
             indefinite_containers,
+            max_depth,
         )
     }
 
@@ -1287,6 +1412,36 @@ impl CBOREncoder {
         tag: u64,
         value: &Bound<'py, PyAny>,
     ) -> PyResult<()> {
+        // Fast path for a tag around a plain bytes, str, int or float (bignums, string
+        // references, timestamps, UUIDs, IP addresses...): no frame or loop is needed for that.
+        // Tag 256 changes the string referencing state, and an ``encoders`` hook may override
+        // the content's type, so those take the general path.
+        if tag != 256 && slf.borrow().encoders.is_none() {
+            let leaf: Option<EncoderFn> = if value.is_exact_instance_of::<PyBytes>() {
+                Some(|slf, value| Self::encode_bytes(slf, value.cast()?))
+            } else if value.is_exact_instance_of::<PyString>() {
+                Some(|slf, value| Self::encode_string(slf, value.cast()?))
+            } else if value.is_exact_instance_of::<PyInt>() {
+                Some(|slf, value| Self::encode_int(slf, value.cast()?))
+            } else if value.is_exact_instance_of::<PyFloat>() {
+                Some(|slf, value| Self::encode_float(slf, value.cast()?))
+            } else {
+                None
+            };
+            if let Some(leaf) = leaf {
+                // The same steps as open_semantic() followed by the loop and close_frame()
+                {
+                    let mut this = slf.borrow_mut();
+                    this.check_depth()?;
+                    this.encode_length(slf.py(), 6, Some(tag))?;
+                    this.encode_depth += 1;
+                    this.nesting_depth += 1;
+                }
+                let result = leaf(slf, value);
+                slf.borrow_mut().nesting_depth -= 1;
+                return Self::finish_encode(slf, result);
+            }
+        }
         Self::run(slf, |stack| Self::open_semantic(slf, tag, value, stack))
     }
 

@@ -375,6 +375,9 @@ mod _cbor2 {
     ///     set to ``True`` to allow more efficient serializing of repeated string values
     /// :param indefinite_containers:
     ///     encode containers as indefinite (use stop code instead of specifying length)
+    /// :param max_depth:
+    ///     maximum number of nested arrays, maps and semantic tags (a set counts as two: tag 258
+    ///     and its array); a deeper value raises :exc:`CBOREncodeValueError`
     #[pyfunction]
     #[pyo3(signature = (
         obj,
@@ -388,7 +391,8 @@ mod _cbor2 {
         canonical = false,
         date_as_datetime = false,
         string_referencing = false,
-        indefinite_containers = false
+        indefinite_containers = false,
+        max_depth = 100000
     ))]
     fn dump<'py>(
         py: Python<'py>,
@@ -403,6 +407,7 @@ mod _cbor2 {
         date_as_datetime: bool,
         string_referencing: bool,
         indefinite_containers: bool,
+        max_depth: usize,
     ) -> PyResult<()> {
         let encoder = CBOREncoder::new(
             fp,
@@ -415,6 +420,7 @@ mod _cbor2 {
             date_as_datetime,
             string_referencing,
             indefinite_containers,
+            max_depth,
         )?;
         let instance = Bound::new(py, encoder)?;
         CBOREncoder::encode(&instance, obj)
@@ -455,6 +461,9 @@ mod _cbor2 {
     ///     set to ``True`` to allow more efficient serializing of repeated string values
     /// :param indefinite_containers:
     ///     encode containers as indefinite (use stop code instead of specifying length)
+    /// :param max_depth:
+    ///     maximum number of nested arrays, maps and semantic tags (a set counts as two: tag 258
+    ///     and its array); a deeper value raises :exc:`CBOREncodeValueError`
     /// :return: the serialized output
     #[pyfunction]
     #[pyo3(signature = (
@@ -468,7 +477,8 @@ mod _cbor2 {
         canonical = false,
         date_as_datetime = false,
         string_referencing = false,
-        indefinite_containers = false
+        indefinite_containers = false,
+        max_depth = 100000
     ))]
     fn dumps<'py>(
         py: Python<'py>,
@@ -482,6 +492,7 @@ mod _cbor2 {
         date_as_datetime: bool,
         string_referencing: bool,
         indefinite_containers: bool,
+        max_depth: usize,
     ) -> PyResult<Vec<u8>> {
         let encoder = CBOREncoder::new_internal(
             None,
@@ -494,6 +505,7 @@ mod _cbor2 {
             date_as_datetime,
             string_referencing,
             indefinite_containers,
+            max_depth,
         )?;
         let instance = Bound::new(py, encoder)?;
         CBOREncoder::encode(&instance, obj)?;
