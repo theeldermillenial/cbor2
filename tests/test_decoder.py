@@ -28,7 +28,7 @@ from ipaddress import (
 from pathlib import Path
 from socket import socketpair
 from time import perf_counter
-from typing import Any, NoReturn
+from typing import Any, Literal, NoReturn
 from uuid import UUID
 
 import pytest
@@ -2069,3 +2069,266 @@ def test_load_buffer_truncation() -> None:
     payload = dumps(data)
     buf = BytesIO(payload)
     assert load(buf, read_size=4096) == data
+
+
+class TestDuplicateKeysPolicy:
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            pytest.param("a3616101616202616103", id="definite"),
+            pytest.param("bf616101616202616103ff", id="indefinite"),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "policy, expected",
+        [
+            pytest.param("first", {"a": 1, "b": 2}, id="first"),
+            pytest.param("last", {"a": 3, "b": 2}, id="last"),
+        ],
+    )
+    @pytest.mark.parametrize("immutable", [False, True])
+    def test_first_and_last(
+        self,
+        payload: str,
+        policy: Literal["first", "last"],
+        expected: dict[str, int],
+        immutable: bool,
+    ) -> None:
+        result = loads(unhexlify(payload), duplicate_keys=policy, immutable=immutable)
+        assert dict(result) == expected
+        assert list(result) == ["a", "b"]
+
+    @pytest.mark.parametrize("payload", ["a3616101616202616103", "bf616101616202616103ff"])
+    @pytest.mark.parametrize("immutable", [False, True])
+    def test_error(self, payload: str, immutable: bool) -> None:
+        with pytest.raises(CBORDecodeError, match="Duplicate map key: 'a'"):
+            loads(unhexlify(payload), duplicate_keys="error", immutable=immutable)
+
+    @pytest.mark.parametrize("payload", ["a3616101616202616103", "bf616101616202616103ff"])
+    @pytest.mark.parametrize("immutable", [False, True])
+    def test_hook(self, payload: str, immutable: bool) -> None:
+        reported: list[tuple[Any, Any, Any]] = []
+
+        def hook(key: Any, previous: Any, value: Any) -> Any:
+            reported.append((key, previous, value))
+            return previous + value
+
+        result = loads(unhexlify(payload), duplicate_keys=hook, immutable=immutable)
+        assert dict(result) == {"a": 4, "b": 2}
+        assert reported == [("a", 1, 3)]
+
+    def test_hook_repeated_key(self) -> None:
+        # {"a": 1, "a": 2, "a": 3}: the hook sees the value it returned the previous time
+        reported: list[tuple[Any, Any, Any]] = []
+
+        def hook(key: Any, previous: Any, value: Any) -> Any:
+            reported.append((key, previous, value))
+            return value * 10
+
+        assert loads(unhexlify("a3616101616102616103"), duplicate_keys=hook) == {"a": 30}
+        assert reported == [("a", 1, 2), ("a", 20, 3)]
+
+    @pytest.mark.parametrize("immutable", [False, True])
+    def test_hook_exception(self, immutable: bool) -> None:
+        def hook(key: Any, previous: Any, value: Any) -> NoReturn:
+            raise ValueError(f"duplicate {key!r}")
+
+        with pytest.raises(CBORDecodeError, match="error decoding map") as exc:
+            loads(unhexlify("a2616101616102"), duplicate_keys=hook, immutable=immutable)
+
+        assert isinstance(exc.value.__cause__, ValueError)
+        assert str(exc.value.__cause__) == "duplicate 'a'"
+
+    def test_object_hook_sees_result(self) -> None:
+        result = loads(
+            unhexlify("a2616101616102"),
+            duplicate_keys="first",
+            object_hook=lambda value, immutable: sorted(value.items()),
+        )
+        assert result == [("a", 1)]
+
+    def test_attributes(self) -> None:
+        assert CBORDecoder(BytesIO()).duplicate_keys == "last"
+        assert CBORDecoder(BytesIO(), allow_duplicate_keys=False).duplicate_keys == "error"
+        decoder = CBORDecoder(BytesIO(), duplicate_keys="error")
+        assert decoder.duplicate_keys == "error"
+        assert not decoder.allow_duplicate_keys
+        decoder = CBORDecoder(BytesIO(), duplicate_keys="first")
+        assert decoder.duplicate_keys == "first"
+        assert decoder.allow_duplicate_keys
+        decoder = CBORDecoder(BytesIO(), duplicate_keys=print)
+        assert decoder.duplicate_keys is print
+
+    def test_conflict(self) -> None:
+        with pytest.raises(ValueError, match="conflicts with the given duplicate_keys policy"):
+            loads(b"\xa0", allow_duplicate_keys=False, duplicate_keys="last")
+
+        assert loads(b"\xa0", allow_duplicate_keys=False, duplicate_keys="error") == {}
+
+    @pytest.mark.parametrize(
+        "value, exception, message",
+        [
+            pytest.param("ignore", ValueError, "not 'ignore'", id="name"),
+            pytest.param(
+                1, TypeError, "must be 'error', 'first', 'last' or a callable", id="type"
+            ),
+        ],
+    )
+    def test_invalid(self, value: Any, exception: type[Exception], message: str) -> None:
+        with pytest.raises(exception, match=message):
+            loads(b"\xa0", duplicate_keys=value)
+
+    @pytest.mark.parametrize("immutable", [False, True])
+    def test_sets_unchanged_by_default(self, immutable: bool) -> None:
+        # 258([1, 1]) still collapses silently, even with allow_duplicate_keys=False
+        payload = unhexlify("d9010282 0101".replace(" ", ""))
+        assert loads(payload, immutable=immutable) == {1}
+        assert loads(payload, allow_duplicate_keys=False, immutable=immutable) == {1}
+
+    @pytest.mark.parametrize("immutable", [False, True])
+    def test_sets_error(self, immutable: bool) -> None:
+        with pytest.raises(CBORDecodeError, match="Duplicate set element: 1"):
+            loads(
+                unhexlify("d90102830102 01".replace(" ", "")),
+                duplicate_keys="error",
+                immutable=immutable,
+            )
+
+    @pytest.mark.parametrize("policy", ["first", "last"])
+    @pytest.mark.parametrize("immutable", [False, True])
+    def test_sets_first_and_last(self, policy: Literal["first", "last"], immutable: bool) -> None:
+        # 258([1, 1.0]): the two elements are equal, the policy decides which object is kept
+        result = loads(
+            unhexlify("d9010282 01f93c00".replace(" ", "")),
+            duplicate_keys=policy,
+            immutable=immutable,
+        )
+        assert result == {1}
+        assert isinstance(result, frozenset if immutable else set)
+        (element,) = result
+        assert type(element) is (int if policy == "first" else float)
+
+    def test_sets_hook(self) -> None:
+        reported: list[tuple[Any, Any, Any]] = []
+
+        def hook(element: Any, previous: Any, new: Any) -> Any:
+            reported.append((element, previous, new))
+            return previous
+
+        result = loads(unhexlify("d9010283 01 02 f93c00".replace(" ", "")), duplicate_keys=hook)
+        assert result == {1, 2}
+        assert len(reported) == 1
+        element, previous, new = reported[0]
+        assert type(previous) is int and type(new) is float and element is new
+
+
+class TestPreferredSerialization:
+    @pytest.mark.parametrize(
+        "payload, offset",
+        [
+            pytest.param("1817", 0, id="uint"),
+            pytest.param("3800", 0, id="nint"),
+            pytest.param("82011a0000ffff", 2, id="uint32_in_array"),
+            pytest.param("5800", 0, id="bytes_length"),
+            pytest.param("790000", 0, id="text_length"),
+            pytest.param("5f5800ff", 1, id="bytes_chunk"),
+            pytest.param("980100", 0, id="array_length"),
+            pytest.param("b8010000", 0, id="map_length"),
+            pytest.param("d80a00", 0, id="tag"),
+            pytest.param("fa3f800000", 0, id="single"),
+            pytest.param("fb3ff0000000000000", 0, id="double"),
+            pytest.param("fb7ff8000000000000", 0, id="double_nan"),
+        ],
+    )
+    def test_reject(self, payload: str, offset: int) -> None:
+        data = unhexlify(payload)
+        loads(data)  # accepted by default
+        with pytest.raises(CBORDecodeError, match="non-preferred serialization") as exc:
+            loads(data, allow_non_preferred=False)
+        assert f"(at offset {offset})" in str(exc.value)
+        assert exc.value.offset == offset
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            "17",
+            "1818",
+            "190100",
+            "1a00010000",
+            "1b0000000100000000",
+            "f93c00",
+            "fa47c35000",
+            "fb3ff199999999999a",
+            "fa7fc00001",
+            "f97e00",
+            "f820",
+        ],
+    )
+    def test_accept(self, payload: str) -> None:
+        data = unhexlify(payload)
+        assert repr(loads(data, allow_non_preferred=False)) == repr(loads(data))
+
+    def test_preferred_output_round_trips(self) -> None:
+        value = [0, 23, 24, 255, 256, 65535, 65536, 2**32, -1, -25, b"x" * 300, 1.5, 1.1, {}]
+        # Floats are written in their shortest exact form only by canonical encoding
+        assert loads(dumps(value, canonical=True), allow_non_preferred=False) == value
+        with pytest.raises(CBORDecodeError, match="float in 8 bytes could be encoded in fewer"):
+            loads(dumps(1.5), allow_non_preferred=False)
+
+    def test_attribute(self) -> None:
+        assert CBORDecoder(BytesIO()).allow_non_preferred
+        assert not CBORDecoder(BytesIO(), allow_non_preferred=False).allow_non_preferred
+
+    def test_stream_offset(self) -> None:
+        # Offsets count from the start of the stream, across decode() calls
+        decoder = CBORDecoder(BytesIO(unhexlify("8301020318ff1801")), allow_non_preferred=False)
+        assert decoder.decode() == [1, 2, 3]
+        assert decoder.position == 4
+        assert decoder.decode() == 255
+        assert decoder.position == 6
+        with pytest.raises(CBORDecodeError, match=r"\(at offset 6\)"):
+            decoder.decode()
+
+
+def test_indefinite_disabled_offset() -> None:
+    with pytest.raises(CBORDecodeError, match=r"indefinite length .* \(at offset 2\)") as exc:
+        loads(unhexlify("82019f02ff"), allow_indefinite=False)
+    assert exc.value.offset == 2
+
+
+class TestTrailingData:
+    def test_default_ignores(self) -> None:
+        assert loads(b"\x01\x02") == 1
+
+    def test_reject(self) -> None:
+        with pytest.raises(
+            CBORDecodeError, match=r"2 bytes of trailing data after the data item \(at offset 3\)"
+        ) as exc:
+            loads(unhexlify("8201020304"), allow_trailing_data=False)
+        assert exc.value.offset == 3
+
+    def test_exact(self) -> None:
+        assert loads(unhexlify("820102"), allow_trailing_data=False) == [1, 2]
+
+
+@pytest.mark.parametrize(
+    "head, tail",
+    [
+        pytest.param(b"\x81", b"", id="array"),
+        pytest.param(b"\x9f", b"\xff", id="array_indef"),
+        pytest.param(b"\xa1\x00", b"", id="map"),
+        pytest.param(b"\xbf\x00", b"\xff", id="map_indef"),
+        pytest.param(b"\xd9\x03\xe8", b"", id="tag"),
+    ],
+)
+@pytest.mark.parametrize("immutable", [False, True])
+def test_deep_nesting(head: bytes, tail: bytes, immutable: bool) -> None:
+    # The decoder keeps its own stack, so the depth is limited only by max_depth; freeing the
+    # result must not recurse either
+    if immutable and head in (b"\x81", b"\x9f") and platform.python_implementation() == "PyPy":
+        pytest.skip("PyPy's C API emulation converts nested tuples recursively")
+
+    depth = 1_000_000
+    data = head * depth + b"\x00" + tail * depth
+    value = loads(data, max_depth=depth + 1, immutable=immutable)
+    del value

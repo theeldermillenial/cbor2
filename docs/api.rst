@@ -16,12 +16,17 @@ Decoding
 .. autofunction:: cbor2.load
 .. autoclass:: cbor2.CBORDecoder
 .. autodecorator:: cbor2.shareable_decoder
+.. autoclass:: cbor2.CBORTokenReader
+    :members: peek_token, read_token, skip_item, position, end, at_end, data
+.. autoclass:: cbor2.CBORToken
+    :members:
 
 Types
 -----
 
 .. autoclass:: cbor2.CBORSimpleValue
 .. autoclass:: cbor2.CBORTag
+.. autoclass:: cbor2.CBORPreEncoded
 .. autoclass:: cbor2.frozendict
 .. data:: cbor2.undefined
 
@@ -58,6 +63,14 @@ Type aliases
     :canonical: ~collections.abc.Callable[[collections.abc.Mapping[Any, Any]], Any]
 
     Type of the callback needed for the ``indefinite_map_hook`` decoder option.
+.. type:: DuplicateKeyHook
+    :canonical: ~collections.abc.Callable[[Any, Any, Any], Any]
+
+    Type of a callable passed as the ``duplicate_keys`` decoder option.
+.. type:: DuplicateKeys
+    :canonical: ~typing.Literal["error", "first", "last"] | DuplicateKeyHook
+
+    The values accepted by the ``duplicate_keys`` decoder option.
 .. type:: TagHook
     :canonical: ~collections.abc.Callable[[CBORTag], Any]
 

@@ -3,12 +3,13 @@ use crate::decoder::DecoderResult::{
     BeginFrame, CompleteFrame, ContinueFrame, Shareable, SharedReference, StringNamespace,
     StringReference, StringValue, Value,
 };
+use crate::reader::{argument_is_preferred, float_is_preferred};
 #[cfg(not(Py_3_15))]
 use crate::types::FrozenDict;
 use crate::types::{
     CBORDecodeEOF, CBORDecodeError, CBORSimpleValue, CBORTag, DECIMAL_TYPE, FRACTION_TYPE,
     IPV4ADDRESS_TYPE, IPV4INTERFACE_TYPE, IPV4NETWORK_TYPE, IPV6ADDRESS_TYPE, IPV6INTERFACE_TYPE,
-    IPV6NETWORK_TYPE, UUID_TYPE,
+    IPV6NETWORK_TYPE, UUID_TYPE, decode_error_at,
 };
 use crate::utils::{PyImportable, create_exc_from, raise_exc_from};
 use half::f16;
@@ -80,6 +81,80 @@ impl<'a> Display for DisplayName<'a> {
 
 type DecoderCallback<'py> =
     dyn 'py + FnMut(Bound<'py, PyAny>, bool) -> PyResult<DecoderResult<'py>>;
+
+/// What to do when a map key (or a set element) occurs more than once (RFC 8949 section 5.6).
+enum DuplicateKeys {
+    /// Raise a CBORDecodeError
+    Error,
+    /// Keep the first occurrence and ignore the later ones
+    First,
+    /// Let each occurrence replace the previous one
+    Last,
+    /// Call this callable with the key, the value kept so far and the new value, and keep what it
+    /// returns
+    Hook(Py<PyAny>),
+}
+
+impl DuplicateKeys {
+    fn clone_ref(&self, py: Python<'_>) -> Self {
+        match self {
+            DuplicateKeys::Error => DuplicateKeys::Error,
+            DuplicateKeys::First => DuplicateKeys::First,
+            DuplicateKeys::Last => DuplicateKeys::Last,
+            DuplicateKeys::Hook(hook) => DuplicateKeys::Hook(hook.clone_ref(py)),
+        }
+    }
+
+    fn parse(value: Option<&Bound<'_, PyAny>>, allow_duplicate_keys: bool) -> PyResult<Self> {
+        let policy = match value {
+            None if allow_duplicate_keys => return Ok(DuplicateKeys::Last),
+            None => return Ok(DuplicateKeys::Error),
+            Some(value) => {
+                if let Ok(name) = value.extract::<&str>() {
+                    match name {
+                        "error" => DuplicateKeys::Error,
+                        "first" => DuplicateKeys::First,
+                        "last" => DuplicateKeys::Last,
+                        _ => {
+                            return Err(PyValueError::new_err(format!(
+                                "duplicate_keys must be 'error', 'first', 'last' or a callable, \
+                                 not '{name}'"
+                            )));
+                        }
+                    }
+                } else if value.is_callable() {
+                    DuplicateKeys::Hook(value.clone().unbind())
+                } else {
+                    return Err(PyTypeError::new_err(
+                        "duplicate_keys must be 'error', 'first', 'last' or a callable",
+                    ));
+                }
+            }
+        };
+        if !allow_duplicate_keys && !matches!(policy, DuplicateKeys::Error) {
+            return Err(PyValueError::new_err(
+                "allow_duplicate_keys=False conflicts with the given duplicate_keys policy",
+            ));
+        }
+        Ok(policy)
+    }
+
+    fn to_object(&self, py: Python<'_>) -> Py<PyAny> {
+        match self {
+            DuplicateKeys::Error => intern!(py, "error").clone().into_any().unbind(),
+            DuplicateKeys::First => intern!(py, "first").clone().into_any().unbind(),
+            DuplicateKeys::Last => intern!(py, "last").clone().into_any().unbind(),
+            DuplicateKeys::Hook(hook) => hook.clone_ref(py),
+        }
+    }
+}
+
+fn duplicate_key_error(key: &Bound<'_, PyAny>) -> PyErr {
+    match key.repr() {
+        Ok(repr) => CBORDecodeError::new_err(format!("Duplicate map key: {repr}")),
+        Err(e) => e,
+    }
+}
 
 struct StackFrame<'py> {
     immutable: bool,
@@ -221,6 +296,19 @@ fn require_bignum_bytes(value: Bound<'_, PyAny>) -> PyResult<Bound<'_, PyBytes>>
 /// :param allow_duplicate_keys:
 ///     if :data:`False`, raise a :exc:`CBORDecodeError` when a map key that has already been
 ///     decoded in the same map is encountered
+/// :param duplicate_keys:
+///     what to do when a map key occurs more than once in the same map (RFC 8949 section 5.6):
+///     ``"error"`` raises a :exc:`CBORDecodeError`, ``"first"`` keeps the first value,
+///     ``"last"`` keeps the last value, and a callable is called with three arguments (the key,
+///     the value kept so far and the new value) and its return value is kept. When given, the
+///     policy also applies to the elements of sets (semantic tag 258), where each element counts
+///     as a key mapped to itself. The default (:data:`None`) is ``"last"`` for maps, or
+///     ``"error"`` if ``allow_duplicate_keys`` is :data:`False`, and leaves sets as they are.
+/// :param allow_non_preferred:
+///     if :data:`False`, raise a :exc:`CBORDecodeError` when encountering a head whose argument
+///     (an integer, length, tag number or simple value) is not encoded in the fewest possible
+///     bytes, or a float that could have been encoded in fewer bytes without changing its value
+///     (the preferred serialization of RFC 8949 section 4.1)
 ///
 /// .. _CBOR: https://cbor.io/
 #[pyclass(module = "cbor2")]
@@ -241,15 +329,34 @@ pub struct CBORDecoder {
     allow_indefinite: bool,
     #[pyo3(get)]
     allow_duplicate_keys: bool,
+    duplicate_keys: DuplicateKeys,
+    // Whether the duplicate key policy also applies to set elements (only when given explicitly)
+    duplicate_set_elements: bool,
+    #[pyo3(get)]
+    allow_non_preferred: bool,
 
     read_method: Option<Py<PyAny>>,
     buffer: Option<Py<PyBytes>>,
     read_position: usize,
     available_bytes: usize,
     fp_is_seekable: bool,
+    // Number of bytes consumed from the input so far
+    position: usize,
+    // Offset of the initial byte of the most recently read head
+    head_offset: usize,
 }
 
 impl CBORDecoder {
+    /// The number of bytes in the in-memory buffer that have not been consumed. For a decoder
+    /// created by loads(), this is the number of bytes after the decoded data item.
+    pub fn unread_bytes(&self) -> usize {
+        self.available_bytes
+    }
+
+    pub fn consumed_bytes(&self) -> usize {
+        self.position
+    }
+
     pub fn new_internal(
         py: Python<'_>,
         fp: Option<&Bound<'_, PyAny>>,
@@ -265,7 +372,10 @@ impl CBORDecoder {
         max_depth: usize,
         allow_indefinite: bool,
         allow_duplicate_keys: bool,
+        duplicate_keys: Option<&Bound<'_, PyAny>>,
+        allow_non_preferred: bool,
     ) -> PyResult<Self> {
+        let policy = DuplicateKeys::parse(duplicate_keys, allow_duplicate_keys)?;
         let available_bytes = if let Some(buffer) = buffer.as_ref() {
             buffer.len()?
         } else {
@@ -283,13 +393,18 @@ impl CBORDecoder {
             read_size,
             max_depth,
             allow_indefinite,
-            allow_duplicate_keys,
+            allow_duplicate_keys: !matches!(policy, DuplicateKeys::Error),
+            duplicate_keys: policy,
+            duplicate_set_elements: duplicate_keys.is_some(),
+            allow_non_preferred,
             semantic_decoders: semantic_decoders.map(|d| d.clone().unbind()),
             read_method: None,
             buffer: buffer.map(Bound::unbind),
             read_position: 0,
             available_bytes,
             fp_is_seekable: false,
+            position: 0,
+            head_offset: 0,
         };
         if let Some(fp) = fp {
             this.set_fp(fp)?
@@ -332,6 +447,12 @@ impl CBORDecoder {
     }
 
     fn read_exact<const N: usize>(&mut self, py: Python<'_>) -> PyResult<[u8; N]> {
+        let bytes = self.read_exact_inner::<N>(py)?;
+        self.position += N;
+        Ok(bytes)
+    }
+
+    fn read_exact_inner<const N: usize>(&mut self, py: Python<'_>) -> PyResult<[u8; N]> {
         if self.available_bytes == 0 {
             // No buffer
             let (new_bytes, amount_read) = self.read_from_fp(py, N)?;
@@ -366,7 +487,43 @@ impl CBORDecoder {
         }
     }
 
+    fn read_inner(&mut self, py: Python<'_>, amount: usize) -> PyResult<Vec<u8>> {
+        if amount == 0 {
+            return Ok(Vec::default());
+        }
+
+        if self.available_bytes == 0 {
+            // No buffer
+            let (new_bytes, amount_read) = self.read_from_fp(py, amount)?;
+            self.read_position = amount;
+            self.available_bytes = amount_read - amount;
+            let new_buffer = new_bytes.as_bytes()[..amount].to_vec();
+            self.buffer = Some(new_bytes.unbind());
+            Ok(new_buffer)
+        } else if self.available_bytes < amount {
+            // Combine the remnants of the partial buffer with new data read from the file
+            let needed_bytes = amount - self.available_bytes;
+            let mut concatenated_buffer: Vec<u8> =
+                self.buffer.take().unwrap().as_bytes(py)[self.read_position..].to_vec();
+            let (new_bytes, amount_read) = self.read_from_fp(py, needed_bytes)?;
+            concatenated_buffer.extend_from_slice(&new_bytes[..needed_bytes]);
+            self.buffer = Some(new_bytes.unbind());
+            self.available_bytes = amount_read - needed_bytes;
+            self.read_position = needed_bytes;
+            Ok(concatenated_buffer)
+        } else {
+            // Return a slice from the existing bytes object
+            let vec = self.buffer.as_ref().unwrap().as_bytes(py)
+                [self.read_position..self.read_position + amount]
+                .to_vec();
+            self.available_bytes -= amount;
+            self.read_position += amount;
+            Ok(vec)
+        }
+    }
+
     fn read_major_and_subtype(&mut self, py: Python<'_>) -> PyResult<(u8, u8)> {
+        self.head_offset = self.position;
         let initial_byte = self.read_exact::<1>(py)?[0];
         let major_type = initial_byte >> 5;
         let subtype = initial_byte & 31;
@@ -414,8 +571,11 @@ impl CBORDecoder {
             27 => Some(u64::from_be_bytes(self.read_exact(py)?)),
             31 => {
                 if !self.allow_indefinite {
-                    return Err(CBORDecodeError::new_err(
+                    return Err(decode_error_at(
+                        py,
                         "encountered indefinite length but it has been disabled",
+                        self.head_offset,
+                        false,
                     ));
                 }
                 None
@@ -426,7 +586,34 @@ impl CBORDecoder {
                 )));
             }
         };
+        if !self.allow_non_preferred
+            && let Some(value) = length
+            && !argument_is_preferred(subtype, value)
+        {
+            let width = 1usize << (subtype - 24);
+            return Err(decode_error_at(
+                py,
+                &format!("non-preferred serialization: argument {value} encoded in {width} bytes"),
+                self.head_offset,
+                false,
+            ));
+        }
         Ok(length)
+    }
+
+    fn check_float_preferred(&self, py: Python<'_>, subtype: u8, bits: u64) -> PyResult<()> {
+        if !self.allow_non_preferred && !float_is_preferred(subtype, bits) {
+            let width = 1usize << (subtype - 24);
+            return Err(decode_error_at(
+                py,
+                &format!(
+                    "non-preferred serialization: float in {width} bytes could be encoded in fewer"
+                ),
+                self.head_offset,
+                false,
+            ));
+        }
+        Ok(())
     }
 
     fn decode_uint<'py>(&mut self, py: Python<'py>, subtype: u8) -> PyResult<DecoderResult<'py>> {
@@ -824,7 +1011,7 @@ impl CBORDecoder {
         }
 
         let object_hook = self.object_hook.as_ref().map(|hook| hook.clone_ref(py));
-        let allow_duplicate_keys = self.allow_duplicate_keys;
+        let policy = self.duplicate_keys.clone_ref(py);
         let length_or_none = self.decode_length_as_usize(py, subtype)?;
         let indefinite_map_hook = if length_or_none.is_none() {
             self.indefinite_map_hook
@@ -849,33 +1036,47 @@ impl CBORDecoder {
         };
 
         let mut key: Option<Bound<'py, PyAny>> = None;
+        // The number of key-value pairs read so far, which differs from the size of the map when
+        // duplicate keys are dropped
+        let mut count = 0usize;
         if immutable {
-            let seen_keys: Option<Bound<'py, PySet>> = if allow_duplicate_keys {
+            // Maps each key seen so far to the index of its pair in `items`. Not needed for the
+            // "last" policy, as building the frozendict lets later pairs replace earlier ones.
+            let index_of: Option<Bound<'py, PyDict>> = if matches!(policy, DuplicateKeys::Last) {
                 None
             } else {
-                Some(PySet::empty(py)?)
+                Some(PyDict::new(py))
             };
-            let check_duplicate = move |key: &Bound<'py, PyAny>| -> PyResult<()> {
-                let seen = seen_keys.as_ref().unwrap();
-                if seen.contains(key)? {
-                    let repr = key.repr()?;
-                    return Err(CBORDecodeError::new_err(format!(
-                        "Duplicate map key: {}",
-                        repr.to_str()?
-                    )));
+            let mut items: Vec<(Bound<'py, PyAny>, Bound<'py, PyAny>)> = Vec::new();
+            let add_item = move |items: &mut Vec<(Bound<'py, PyAny>, Bound<'py, PyAny>)>,
+                                 key: Bound<'py, PyAny>,
+                                 value: Bound<'py, PyAny>|
+                  -> PyResult<()> {
+                if let Some(index_of) = index_of.as_ref() {
+                    if let Some(index) = index_of.get_item(&key)? {
+                        let index: usize = index.extract()?;
+                        match &policy {
+                            DuplicateKeys::Error => return Err(duplicate_key_error(&key)),
+                            DuplicateKeys::First | DuplicateKeys::Last => {}
+                            DuplicateKeys::Hook(hook) => {
+                                let previous = items[index].1.clone();
+                                items[index].1 = hook.bind(py).call1((key, previous, value))?;
+                            }
+                        }
+                        return Ok(());
+                    }
+                    index_of.set_item(&key, items.len())?;
                 }
-                seen.add(key.clone())
+                items.push((key, value));
+                Ok(())
             };
 
-            let mut items: Vec<(Bound<'py, PyAny>, Bound<'py, PyAny>)> = Vec::new();
             let callback: Box<DecoderCallback<'py>> = if let Some(length) = length_or_none {
                 Box::new(move |item: Bound<'py, PyAny>, _immutable: bool| {
                     if let Some(key) = key.take() {
-                        if !allow_duplicate_keys {
-                            check_duplicate(&key)?;
-                        }
-                        items.push((key, item));
-                        if items.len() == length {
+                        add_item(&mut items, key, item)?;
+                        count += 1;
+                        if count == length {
                             let transformed = maybe_call_object_hook(
                                 py,
                                 create_frozen_dict(py, take(&mut items))?,
@@ -908,10 +1109,7 @@ impl CBORDecoder {
                             maybe_call_object_hook(py, container, object_hook.as_ref(), immutable)?;
                         Ok(CompleteFrame(transformed))
                     } else if let Some(key) = key.take() {
-                        if !allow_duplicate_keys {
-                            check_duplicate(&key)?;
-                        }
-                        items.push((key, item));
+                        add_item(&mut items, key, item)?;
                         Ok(ContinueFrame(true))
                     } else {
                         key = Some(item);
@@ -927,27 +1125,32 @@ impl CBORDecoder {
                 length_or_none.is_none(),
             ))
         } else {
-            fn check_duplicate(key: &Bound<PyAny>, dict: &Bound<PyDict>) -> PyResult<()> {
-                if dict.contains(key)? {
-                    let repr = key.repr()?;
-                    return Err(CBORDecodeError::new_err(format!(
-                        "Duplicate map key: {}",
-                        repr.to_str()?
-                    )));
+            let add_item = move |dict: &Bound<'py, PyDict>,
+                                 key: Bound<'py, PyAny>,
+                                 value: Bound<'py, PyAny>|
+                  -> PyResult<()> {
+                if let DuplicateKeys::Last = policy {
+                    return dict.set_item(key, value);
                 }
-                Ok(())
-            }
+                match dict.get_item(&key)? {
+                    None => dict.set_item(key, value),
+                    Some(previous) => match &policy {
+                        DuplicateKeys::Error => Err(duplicate_key_error(&key)),
+                        DuplicateKeys::First | DuplicateKeys::Last => Ok(()),
+                        DuplicateKeys::Hook(hook) => {
+                            let kept = hook.bind(py).call1((&key, previous, value))?;
+                            dict.set_item(key, kept)
+                        }
+                    },
+                }
+            };
 
             let mut dict = PyDict::new(py);
             let container = dict.clone().into_any();
             let callback: Box<DecoderCallback<'py>> = if let Some(length) = length_or_none {
-                let mut count = 0usize;
                 Box::new(move |item: Bound<'py, PyAny>, _immutable: bool| {
                     if let Some(key) = key.take() {
-                        if !allow_duplicate_keys {
-                            check_duplicate(&key, &dict)?;
-                        }
-                        dict.set_item(&key, item)?;
+                        add_item(&dict, key, item)?;
                         count += 1;
                         if count == length {
                             let dict = replace(&mut dict, PyDict::new(py));
@@ -983,10 +1186,7 @@ impl CBORDecoder {
                             maybe_call_object_hook(py, dict, object_hook.as_ref(), immutable)?;
                         Ok(CompleteFrame(transformed))
                     } else if let Some(key) = key.take() {
-                        if !allow_duplicate_keys {
-                            check_duplicate(&key, &dict)?;
-                        }
-                        dict.set_item(&key, item)?;
+                        add_item(&dict, key, item)?;
                         Ok(ContinueFrame(true))
                     } else {
                         key = Some(item);
@@ -1170,10 +1370,12 @@ impl CBORDecoder {
             }
             26 => {
                 let bytes = self.read_exact::<4>(py)?;
+                self.check_float_preferred(py, subtype, u32::from_be_bytes(bytes) as u64)?;
                 f32::from_be_bytes(bytes).into_bound_py_any(py)
             }
             27 => {
                 let bytes = self.read_exact::<8>(py)?;
+                self.check_float_preferred(py, subtype, u64::from_be_bytes(bytes))?;
                 f64::from_be_bytes(bytes).into_bound_py_any(py)
             }
             31 => Ok(BREAK_MARKER.get(py).unwrap().into_bound_py_any(py)?),
@@ -1565,7 +1767,43 @@ impl CBORDecoder {
             Some(PySet::empty(py)?.into_any())
         };
         let container = set_or_none.clone();
+        let policy = if self.duplicate_set_elements {
+            Some(self.duplicate_keys.clone_ref(py))
+        } else {
+            None
+        };
         let callback = move |item: Bound<'py, PyAny>, _immutable: bool| {
+            // With a duplicate key policy, collect the elements into a dict first (each element
+            // mapped to itself) so the policy decides which of two equal elements is kept
+            let item = if let Some(policy) = policy.as_ref() {
+                let elements = PyDict::new(py);
+                for element in item.try_iter()? {
+                    let element = element?;
+                    let Some(previous) = elements.get_item(&element)? else {
+                        elements.set_item(&element, &element)?;
+                        continue;
+                    };
+                    let kept = match policy {
+                        DuplicateKeys::Error => {
+                            let repr = element.repr()?;
+                            return Err(CBORDecodeError::new_err(format!(
+                                "Duplicate set element: {repr}"
+                            )));
+                        }
+                        DuplicateKeys::First => continue,
+                        DuplicateKeys::Last => element.clone(),
+                        DuplicateKeys::Hook(hook) => {
+                            hook.bind(py).call1((&element, previous, &element))?
+                        }
+                    };
+                    // Delete first so the kept object also replaces the stored key
+                    elements.del_item(&element)?;
+                    elements.set_item(&kept, &kept)?;
+                }
+                PyTuple::new(py, elements.keys())?.into_any()
+            } else {
+                item
+            };
             let container: Bound<'py, PyAny> = if let Some(set) = set_or_none.take() {
                 set.call_method1(intern!(py, "update"), (item,))?;
                 set.into_any()
@@ -1602,6 +1840,8 @@ impl CBORDecoder {
         max_depth = 400,
         allow_indefinite = true,
         allow_duplicate_keys = true,
+        duplicate_keys = None,
+        allow_non_preferred = true,
     ))]
     pub fn new(
         py: Python<'_>,
@@ -1617,6 +1857,8 @@ impl CBORDecoder {
         max_depth: usize,
         allow_indefinite: bool,
         allow_duplicate_keys: bool,
+        duplicate_keys: Option<&Bound<'_, PyAny>>,
+        allow_non_preferred: bool,
     ) -> PyResult<Self> {
         Self::new_internal(
             py,
@@ -1633,6 +1875,8 @@ impl CBORDecoder {
             max_depth,
             allow_indefinite,
             allow_duplicate_keys,
+            duplicate_keys,
+            allow_non_preferred,
         )
     }
 
@@ -1654,6 +1898,7 @@ impl CBORDecoder {
             self.available_bytes = 0;
             self.read_position = 0;
             self.buffer = None;
+            self.position = 0;
             Ok(())
         } else {
             raise_exc_from(
@@ -1790,40 +2035,21 @@ impl CBORDecoder {
     /// :param amount: the number of bytes to read
     #[pyo3(signature = (amount, /))]
     fn read(&mut self, py: Python<'_>, amount: usize) -> PyResult<Vec<u8>> {
-        if amount == 0 {
-            return Ok(Vec::default());
-        }
-
-        if self.available_bytes == 0 {
-            // No buffer
-            let (new_bytes, amount_read) = self.read_from_fp(py, amount)?;
-            self.read_position = amount;
-            self.available_bytes = amount_read - amount;
-            let new_buffer = new_bytes.as_bytes()[..amount].to_vec();
-            self.buffer = Some(new_bytes.unbind());
-            Ok(new_buffer)
-        } else if self.available_bytes < amount {
-            // Combine the remnants of the partial buffer with new data read from the file
-            let needed_bytes = amount - self.available_bytes;
-            let mut concatenated_buffer: Vec<u8> =
-                self.buffer.take().unwrap().as_bytes(py)[self.read_position..].to_vec();
-            let (new_bytes, amount_read) = self.read_from_fp(py, needed_bytes)?;
-            concatenated_buffer.extend_from_slice(&new_bytes[..needed_bytes]);
-            self.buffer = Some(new_bytes.unbind());
-            self.available_bytes = amount_read - needed_bytes;
-            self.read_position = needed_bytes;
-            Ok(concatenated_buffer)
-        } else {
-            // Return a slice from the existing bytes object
-            let vec = self.buffer.as_ref().unwrap().as_bytes(py)
-                [self.read_position..self.read_position + amount]
-                .to_vec();
-            self.available_bytes -= amount;
-            self.read_position += amount;
-            Ok(vec)
-        }
+        let bytes = self.read_inner(py, amount)?;
+        self.position += amount;
+        Ok(bytes)
     }
 
+    /// The number of bytes consumed from the input since it was set.
+    #[getter]
+    fn position(&self) -> usize {
+        self.position
+    }
+
+    #[getter]
+    fn duplicate_keys(&self, py: Python<'_>) -> Py<PyAny> {
+        self.duplicate_keys.to_object(py)
+    }
     /// Decode the next value from the stream.
     ///
     /// :param immutable: if :data:`True`, decode the next item as an immutable type
@@ -1853,11 +2079,17 @@ impl CBORDecoder {
             if err.is_instance_of::<CBORDecodeEOF>(py) {
                 err
             } else if err.is_instance_of::<CBORDecodeError>(py) {
-                CBORDecodeError::new_err(format!(
+                let offset = err.value(py).getattr_opt(intern!(py, "offset"));
+                let wrapped = CBORDecodeError::new_err(format!(
                     "error decoding {}: {}",
                     typename,
                     err.arguments(py)
-                ))
+                ));
+                // Keep the byte offset reported by errors that carry one
+                if let Ok(Some(offset)) = offset {
+                    let _ = wrapped.value(py).setattr(intern!(py, "offset"), offset);
+                }
+                wrapped
             } else {
                 create_exc_from(
                     py,
