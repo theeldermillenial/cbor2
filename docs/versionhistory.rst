@@ -5,6 +5,36 @@ Version history
 
 This library adheres to `Semantic Versioning 2.0 <http://semver.org/>`_.
 
+**6.1.5.post5** (fork release: 6.1.5.post4 plus token reading, strict decoding options and
+pre-encoded data)
+
+- Added :class:`CBORTokenReader`, which reads a buffer one token (data item head) at a time and
+  reports each as a :class:`CBORToken` with its major type, argument, decoded scalar value,
+  absolute start and end offsets, head length, and whether it is indefinite-length or uses
+  preferred serialization. Its :meth:`~CBORTokenReader.skip_item` method skips one complete data
+  item without recursing and returns its offsets, so callers can slice the item's original bytes
+- Added the ``allow_non_preferred`` parameter to :class:`CBORDecoder`, :func:`load` and
+  :func:`loads`. When :data:`False`, heads whose argument is not encoded in the fewest possible
+  bytes and floats that could have been encoded in fewer bytes are rejected (RFC 8949 section 4.1)
+- Added the ``duplicate_keys`` parameter to :class:`CBORDecoder`, :func:`load` and :func:`loads`:
+  ``"error"``, ``"first"``, ``"last"`` or a callable that receives the key, the value kept so far
+  and the new value and returns the value to keep (RFC 8949 section 5.6). When given, it also
+  applies to the elements of sets (semantic tag 258). Added the matching ``duplicate_keys``
+  attribute to :class:`CBORDecoder`
+- Added the ``allow_trailing_data`` parameter to :func:`loads`; when :data:`False`, bytes left
+  after the decoded data item are rejected
+- Errors from these checks, from ``allow_indefinite=False`` and from :class:`CBORTokenReader`
+  report the absolute byte offset of the offending head, in the message and as the ``offset``
+  attribute of the exception. Added the ``position`` attribute to :class:`CBORDecoder` (bytes
+  consumed from the input so far)
+- Added :class:`CBORPreEncoded`, which the encoder writes to the output verbatim, for splicing in
+  data items whose exact bytes must be kept
+- Fixed freeing a decoded value with deeply nested unhandled tags (:class:`CBORTag` inside
+  :class:`CBORTag`) overflowing the stack and crashing the interpreter; nested tags are now freed
+  iteratively. With a raised ``max_depth``, values nested a million levels deep now decode and are
+  freed without error
+- Documented the encoder's preferred and canonical serialization behaviour
+
 **6.1.5.post4** (fork release: 6.1.5.post3 plus the indefinite string and map hooks)
 
 - Added the ``indefinite_string_hook`` and ``indefinite_map_hook`` parameters to

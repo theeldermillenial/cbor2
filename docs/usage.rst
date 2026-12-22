@@ -229,6 +229,111 @@ in a :class:`CBORTag` object like so::
 
 This will be ignored on decode and the original data content will be returned.
 
+Strict decoding
+---------------
+
+By default, the decoder accepts every well-formed CBOR data item, however it is encoded. The
+following options make it stricter. Each of them is off by default.
+
+``allow_indefinite=False``
+    Rejects indefinite-length strings, arrays and maps.
+
+``allow_non_preferred=False``
+    Rejects any head whose argument (an integer, a length, a tag number or a simple value) is not
+    encoded in the fewest possible bytes, and any float that could have been encoded in fewer
+    bytes without changing its value (compared bit for bit, so the sign of zero and NaN payloads
+    count). These are the head-level rules of preferred serialization in
+    `RFC 8949 section 4.1 <https://www.rfc-editor.org/rfc/rfc8949.html#section-4.1>`_. The rule
+    that integers fitting in major types 0 and 1 should not be encoded as bignums (tags 2 and 3)
+    is not checked.
+
+``allow_trailing_data=False`` (:func:`loads` only)
+    Rejects input that has more bytes after the decoded data item.
+
+``duplicate_keys``
+    Decides what happens when a key occurs more than once in the same map
+    (`RFC 8949 section 5.6 <https://www.rfc-editor.org/rfc/rfc8949.html#section-5.6>`_):
+
+    * ``"last"`` (the default): each occurrence replaces the previous value
+    * ``"first"``: later occurrences are ignored
+    * ``"error"``: a :exc:`CBORDecodeError` is raised (the same as ``allow_duplicate_keys=False``)
+    * a callable: called as ``hook(key, kept_value, new_value)`` for every repeated key; its
+      return value is kept, and an exception it raises aborts decoding. This can be used to
+      record duplicates while decoding on.
+
+    When ``duplicate_keys`` is given, it also applies to the elements of sets (semantic tag
+    258), each element counting as a key mapped to itself. Without it, sets keep collapsing equal
+    elements silently, as before.
+
+Errors raised by these checks report the absolute byte offset of the offending head in their
+message and in an ``offset`` attribute::
+
+    >>> from cbor2 import CBORDecodeError, loads
+    >>> try:
+    ...     loads(bytes.fromhex("82011801"), allow_non_preferred=False)
+    ... except CBORDecodeError as exc:
+    ...     print(exc, exc.offset)
+    error decoding unsigned integer: non-preferred serialization: argument 1 encoded in 1 bytes (at offset 2) 2
+
+The decoder keeps an explicit stack instead of recursing, so the nesting depth of the input is
+limited only by the ``max_depth`` option (400 by default), which can be raised as far as memory
+allows.
+
+Reading tokens
+--------------
+
+:class:`CBORTokenReader` reads a buffer one token at a time instead of decoding whole values.
+A token is the head of a data item (plus the payload of a definite-length string), reported as a
+:class:`CBORToken` with its major type, argument, decoded scalar value, absolute ``start`` and
+``end`` offsets, the number of bytes in its head and whether it is indefinite-length or uses
+preferred serialization. Containers are not assembled: an array head is followed by the tokens of
+its items, an indefinite-length string by its chunks and a break stop code. This is the building
+block for decoders that need rules of their own, or the exact bytes of a data item (for example to
+hash them)::
+
+    >>> from cbor2 import CBORTokenReader
+    >>> data = bytes.fromhex("8201a1616102")
+    >>> reader = CBORTokenReader(data)
+    >>> [(token.major_type, token.argument, token.value) for token in reader]
+    [(4, 2, None), (0, 1, 1), (5, 1, None), (3, 1, 'a'), (0, 2, 2)]
+    >>> reader.position = 2
+    >>> start, end = reader.skip_item()
+    >>> data[start:end]
+    b'\xa1aa\x02'
+
+:meth:`CBORTokenReader.skip_item` consumes one complete data item, however deeply nested, without
+building any values and returns its offsets. The reader accepts ``allow_indefinite`` and
+``allow_non_preferred`` like the decoder; its errors carry an ``offset`` attribute, and a failed
+read leaves the position unchanged.
+
+Splicing pre-encoded data
+-------------------------
+
+Wrap already encoded CBOR in :class:`CBORPreEncoded` to have the encoder copy it into the output
+verbatim, wherever the wrapper appears in the encoded value::
+
+    >>> from cbor2 import CBORPreEncoded, dumps
+    >>> dumps([1, CBORPreEncoded(bytes.fromhex("1802"))]).hex()
+    '82011802'
+
+This preserves the exact bytes of items that are covered by a hash or signature, or that were
+encoded by other means. The bytes are not checked, so they should hold exactly one well-formed
+data item. Pre-encoded data takes no part in value sharing or string referencing.
+
+Preferred and canonical serialization
+-------------------------------------
+
+The encoder always writes integer arguments, lengths and tag numbers in their shortest form, and
+writes strings, arrays and maps with definite lengths unless ``indefinite_containers=True``.
+Floats are written as doubles (8 bytes) unless ``canonical=True``, which writes each float in the
+shortest of the half, single and double formats that holds it exactly; NaN is always written as
+the half-precision quiet NaN ``f97e00`` and infinities in half precision. ``canonical=True``
+also sorts map keys and set elements by the length of their encoding first and then by the
+encoded bytes (the "canonical CBOR" ordering of RFC 7049 section 3.9). This is not the bytewise
+lexicographic key order of the core deterministic encoding of RFC 8949 section 4.2.1, so callers
+that need that order (or any order of their own) should pass the keys in that order with
+``canonical=False``, which keeps the iteration order of the mapping.
+
 Use Cases
 ---------
 
