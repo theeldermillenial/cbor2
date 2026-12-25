@@ -5,10 +5,11 @@ Version history
 
 This library adheres to `Semantic Versioning 2.0 <http://semver.org/>`_.
 
-**UNRELEASED**
+**6.3.0.post1** (fork release: upstream 6.3.0 merged into the fork line, with every fork change
+up to 6.1.5.post5 and the tag 30 change below)
 
 - Semantic tag 30 (rational) now also checks the encoded heads of its content as Cardano's
-  Haskell ledger does, which removes the three limits 6.3.0.post1 recorded. cborg's
+  Haskell ledger does, which removes the three limits recorded for the tag 30 change below. cborg's
   ``decodeListLenOrIndef`` and ``decodeInteger`` (cborg 0.2.10.0 ``tryConsumeInteger``,
   ``Codec/CBOR/Read.hs``), which cardano-ledger-binary's ``decodeRationalWithoutTag`` uses,
   decide on the head bytes rather than on a decoded value: the content must start with an
@@ -33,9 +34,6 @@ This library adheres to `Semantic Versioning 2.0 <http://semver.org/>`_.
   of 396 vectors, every bignum head form around every payload kind as numerator and as
   denominator among them, are recorded from the vibe-node ledger oracle in
   ``tests/haskell/rational_vectors.json``
-
-**6.3.0.post1** (fork release: upstream 6.3.0 merged into the fork line, with every fork change
-up to 6.1.5.post5 and the tag 30 change below)
 
 - Merged the upstream releases 6.2.0, 6.2.0.post1, 6.2.0.post2, 6.2.1 and 6.3.0 (their entries
   follow the fork entries below). This picks up two security fixes:
