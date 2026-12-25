@@ -63,10 +63,11 @@ If this fails, see the next section.
 Installing this fork's prebuilt wheels
 --------------------------------------
 
-This fork's releases (``6.1.5.postN``) are not on PyPI, where the ``cbor2`` name belongs to
-upstream. Each fork release tag attaches binary wheels (CPython 3.10 to 3.15, including the
-free-threaded builds, for manylinux and musllinux on x86_64 and aarch64, macOS arm64 and Windows
-x64 and arm64), the sdist and a ``SHA256SUMS`` file to its GitHub release. The release's
+This fork's releases (``6.1.5.postN``, then ``6.3.0.postN``) are not on PyPI, where the
+``cbor2`` name belongs to upstream. Each fork release tag attaches binary wheels (CPython 3.10 to
+3.15, including the free-threaded builds, for manylinux and musllinux on x86_64 and aarch64,
+macOS arm64 and Windows x64 and arm64, plus a Pyodide wheel for CPython 3.14), the sdist and a
+``SHA256SUMS`` file to its GitHub release. The release's
 ``expanded_assets`` page is a flat link index that pip and uv can read, so no Rust toolchain is
 needed where a wheel matches.
 
@@ -78,14 +79,14 @@ instead:
 .. code-block:: toml
 
     [project]
-    dependencies = ["cbor2==6.1.5.post5"]
+    dependencies = ["cbor2==6.3.0.post1"]
 
     [tool.uv.sources]
     cbor2 = { index = "cbor2-fork" }
 
     [[tool.uv.index]]
     name = "cbor2-fork"
-    url = "https://github.com/theeldermillenial/cbor2/releases/expanded_assets/6.1.5.post5"
+    url = "https://github.com/theeldermillenial/cbor2/releases/expanded_assets/6.3.0.post1"
     format = "flat"
     explicit = true
 
@@ -94,7 +95,7 @@ pin, pip may choose a newer upstream release from PyPI):
 
 ::
 
-    pip install --find-links https://github.com/theeldermillenial/cbor2/releases/expanded_assets/6.1.5.post5 cbor2==6.1.5.post5
+    pip install --find-links https://github.com/theeldermillenial/cbor2/releases/expanded_assets/6.3.0.post1 cbor2==6.3.0.post1
 
 Build requirements
 ------------------

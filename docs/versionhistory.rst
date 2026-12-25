@@ -5,8 +5,53 @@ Version history
 
 This library adheres to `Semantic Versioning 2.0 <http://semver.org/>`_.
 
-**UNRELEASED** (fork)
+**6.3.0.post1** (fork release: upstream 6.3.0 merged into the fork line, with every fork change
+up to 6.1.5.post5 and the tag 30 change below)
 
+- Merged the upstream releases 6.2.0, 6.2.0.post1, 6.2.0.post2, 6.2.1 and 6.3.0 (their entries
+  follow the fork entries below). This picks up two security fixes:
+
+  - `GHSA-6rgc-8hxm-rj7p <https://github.com/agronholm/cbor2/security/advisories/GHSA-6rgc-8hxm-rj7p>`_
+    (6.2.1): hashing, comparing or printing a self-referential :class:`CBORTag` built by the
+    decoder from tags 28 and 29 now raises a catchable :exc:`RuntimeError` (wrapped in a
+    :exc:`CBORDecodeError` while decoding, as for a map key or set element) or prints ``...``.
+    6.1.5.post5 crashed the interpreter with a segmentation fault there on CPython 3.13.
+  - `GHSA-ffh5-vwcq-7ccw <https://github.com/agronholm/cbor2/security/advisories/GHSA-ffh5-vwcq-7ccw>`_
+    (6.3.0): encoding nested or self-referential :class:`CBORTag` objects. The fork's iterative
+    encoder (6.1.5.post5) already did not crash here: it raised :exc:`CBOREncodeValueError`
+    ("maximum container nesting depth (100000) exceeded") for a self-referential tag. The fork
+    now also takes upstream's other half of the fix: a :class:`CBORTag` is registered for value
+    sharing and cycle detection like an array or map, so a self-referential tag raises
+    "cyclic data structure detected" without value sharing and is written as a shared reference
+    with it. As in upstream 6.3.0, with ``value_sharing=True`` every encoded :class:`CBORTag`
+    object now gets a tag 28 marker; without value sharing the output is unchanged. Upstream's
+    fixed limit of 400 nested :meth:`CBOREncoder.encode` calls is not taken: the fork bounds the
+    nesting with ``max_depth`` (default 100,000) and re-entry from hooks with the interpreter's
+    recursion check, so 401 nested tags still encode
+
+- Semantic tag 258 (set) now refuses content that is not an array, as upstream 6.2.0 does
+  (`#352 <https://github.com/agronholm/cbor2/pull/352>`_), and as Cardano's Haskell ledger does
+  (cardano-ledger-binary ``decodeSetLikeEnforceNoDuplicates`` reads the content with
+  ``decodeListLenOrIndef``). On this fork an array that an ``array_hook`` replaced with another
+  sequence (a list subclass marking an indefinite-length array, say) is still accepted, as for
+  tag 30; upstream's check alone would refuse it. Decoding such a set with ``immutable=True``,
+  which failed on 6.1.5.post5, now works. ``duplicate_keys`` and ``strict_hashable_types`` both
+  apply to set elements, the type check first
+- Upstream's other decoder changes are taken as they are: decimal fractions and bigfloats (tags
+  4 and 5) refuse a non-integer exponent or mantissa
+  (`#350 <https://github.com/agronholm/cbor2/pull/350>`_), the new ``strict_hashable_types``
+  option is off by default and sits alongside the fork's ``duplicate_keys`` and
+  ``allow_non_preferred``, and the tag 0 fractional seconds panic on Python 3.10 is fixed
+  (`#354 <https://github.com/agronholm/cbor2/pull/354>`_). None of them changes a verdict pinned
+  by ``tests/haskell/rational_vectors.json``
+- The encoder takes upstream's ``encode_to_bytes()`` string namespace fix
+  (`#356 <https://github.com/agronholm/cbor2/pull/356>`_), the faster integer encoding, the
+  buffered writes that no longer copy each chunk and the object identity lookup without
+  ``id()``. Upstream's fast path for plain :class:`dict` maps is not taken, as it belongs to the
+  recursive encoder the fork replaced; the output is the same either way
+- The release workflow also builds the Pyodide wheels upstream added in 6.2.0.post2, without
+  upstream's PyPI ``release`` environment; the fork tests that need subprocesses are skipped on
+  Emscripten
 - Semantic tag 30 (rational) now reads its content as Cardano's Haskell ledger does below
   protocol version 12 (cardano-ledger-binary ``decodeRationalWithoutTag``): a definite or
   indefinite array whose every element is an integer or bignum, then exactly two elements, then
