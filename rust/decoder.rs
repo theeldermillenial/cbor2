@@ -16,8 +16,8 @@ use half::f16;
 use pyo3::exceptions::{PyException, PyLookupError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{
-    PyBytes, PyCFunction, PyComplex, PyDict, PyFrozenSet, PyInt, PyList, PyListMethods, PyMapping,
-    PySet, PyString, PyTuple,
+    PyBool, PyByteArray, PyBytes, PyCFunction, PyComplex, PyDict, PyFrozenSet, PyInt, PyList,
+    PyListMethods, PyMapping, PySequence, PySet, PyString, PyTuple,
 };
 use pyo3::{IntoPyObjectExt, Py, PyAny, PyErrArguments, intern, pyclass};
 use std::fmt::{Display, Formatter};
@@ -1517,10 +1517,49 @@ impl CBORDecoder {
     }
 
     fn decode_rational(value: Bound<PyAny>, _immutable: bool) -> PyResult<DecoderResult> {
-        // Semantic tag 30
+        // Semantic tag 30: [numerator, denominator], read as Cardano's Haskell ledger reads
+        // it below protocol version 12 (cardano-ledger-binary decodeRationalWithoutTag,
+        // Decoding/Decoder.hs:518-526, and Plain.decodeRationalWithTag, Plain.hs:159-168):
+        // a definite or indefinite array (decodeListLenOrIndef), every element an integer
+        // (cborg's decodeInteger: an int or a bignum; a bool, float, null, string or other
+        // tag is not one), then exactly two elements, then a non-zero denominator. A
+        // negative denominator is fine: n % d moves the sign to the numerator, as Fraction
+        // does. The error texts are Haskell's, after cbor2's "error decoding rational: ".
+        // Fraction(*value) alone took [1, null] for 1 and [1, true] for 1 (Fraction(n, None)
+        // is n), ["1/2", null] for 1/2, and a nested rational or a float as an element.
         let py = value.py();
-        let tuple = require_tuple(value, 2)?;
-        FRACTION_TYPE.get(py)?.call1(tuple).map(CompleteFrame)
+        let items: Vec<Bound<PyAny>> = if let Ok(tuple) = value.cast::<PyTuple>() {
+            tuple.iter().collect()
+        } else if let Ok(list) = value.cast::<PyList>() {
+            list.iter().collect()
+        } else if !value.is_instance_of::<PyString>()
+            && !value.is_instance_of::<PyBytes>()
+            && !value.is_instance_of::<PyByteArray>()
+            && value.cast::<PySequence>().is_ok()
+        {
+            // An array built by an array_hook (an indefinite array, say)
+            value.try_iter()?.collect::<PyResult<Vec<_>>>()?
+        } else {
+            return Err(CBORDecodeError::new_err("expected list len or indef"));
+        };
+        for item in &items {
+            if !item.is_instance_of::<PyInt>() || item.is_instance_of::<PyBool>() {
+                return Err(CBORDecodeError::new_err("expected integer"));
+            }
+        }
+        if items.len() != 2 {
+            return Err(CBORDecodeError::new_err(format!(
+                "Size mismatch when decoding Rational.\nExpected 2, but found {}.",
+                items.len()
+            )));
+        }
+        if !items[1].is_truthy()? {
+            return Err(CBORDecodeError::new_err("Denominator cannot be zero"));
+        }
+        FRACTION_TYPE
+            .get(py)?
+            .call1((&items[0], &items[1]))
+            .map(CompleteFrame)
     }
 
     fn decode_regexp(value: Bound<PyAny>, _immutable: bool) -> PyResult<DecoderResult> {
