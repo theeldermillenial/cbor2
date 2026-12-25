@@ -13,64 +13,40 @@ content is a definite or indefinite array, every element is read with cborg's
 zero, and the value is ``n % d``. cbor2 accepts exactly what Haskell accepts, with the
 same value, and refuses the rest with Haskell's text after its own
 "error decoding rational: ".
+
+cborg decides on the encoded heads (cborg 0.2.10.0 ``tryConsumeInteger``,
+``Codec/CBOR/Read.hs:1758-1849``): an element is an integer head or a bignum whose tag head
+is the single byte 0xc2 or 0xc3 around a definite-length byte string (any length width,
+empty included). A tag 2 or 3 written with a longer head, a bignum around indefinite-length
+bytes or a non-byte string, and any other tag around an element or the array (the
+self-describe tag 55799, shareable 28, string namespace 256) are refused, and the vectors
+cover every such form. Outside tag 30 cbor2 keeps reading those as RFC 8949 says.
 """
 
 import json
 from fractions import Fraction
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from cbor2 import CBORDecodeError, loads
+from cbor2 import CBORDecodeError, CBORTag, loads
 
 VECTORS = json.loads((Path(__file__).parent / "haskell" / "rational_vectors.json").read_text())[
     "vectors"
 ]
 
-# A bignum element whose bytes are an indefinite-length string: cborg's decodeInteger
-# reads a bignum's bytes definite only, but cbor2 hands the rational decoder the
-# integer, not its encoding, so it cannot tell. (A bignum like that is valid CBOR, and
-# Plutus data takes it.) Cardano decoders that need the distinction track it
-# themselves; pycardano's fork does.
-INDEFINITE_BIGNUM = {
-    "[bignum(indefinite bytes) 1, 2]",
-    "[1, bignum(indefinite bytes) 2]",
-}
-# The self-describe tag 55799 around an element or the array: cbor2 drops it while
-# decoding (RFC 8949 section 3.4.6), before the rational decoder sees the value, but
-# cborg never skips a tag, so Haskell refuses both. pycardano's fork keeps the tag
-# while it decodes a ledger value and refuses them as Haskell does.
-SELF_DESCRIBE = {"[tag 55799 1, 2]", "tag 55799 [1, 2]"}
-# An element that is a malformed tag cbor2 decodes itself (a bignum around a text
-# string or an integer): cbor2's bignum decoder fails first, with its own text.
-INNER_TAG_TEXT = {"[bignum(text), 2]", "[bignum(uint), 2]"}
-
-
-def _params(rows):
-    return [
-        pytest.param(
-            v,
-            id=v["name"],
-            marks=[pytest.mark.xfail(strict=True, reason="indefinite bignum bytes")]
-            if v["name"] in INDEFINITE_BIGNUM
-            else (
-                [pytest.mark.xfail(strict=True, reason="self-describe tag dropped")]
-                if v["name"] in SELF_DESCRIBE
-                else []
-            ),
-        )
-        for v in rows
-    ]
-
 
 def test_vectors_recorded() -> None:
     names = {v["name"] for v in VECTORS}
-    assert INDEFINITE_BIGNUM | INNER_TAG_TEXT | SELF_DESCRIBE <= names
     assert len(VECTORS) == len(names)
+    # The bignum head grid (2 tags x 5 head forms x 15 payloads x 2 positions) and three
+    # bignums in indefinite arrays
+    assert sum(" head) " in v["name"] for v in VECTORS) == 300 + 3
 
 
-@pytest.mark.parametrize("vector", _params(VECTORS))
-def test_verdict_and_value_match_haskell(vector) -> None:
+@pytest.mark.parametrize("vector", VECTORS, ids=lambda v: v["name"])
+def test_verdict_and_value_match_haskell(vector: dict[str, Any]) -> None:
     raw = bytes.fromhex(vector["cbor"])
     if vector["haskell_ok"]:
         n, d = vector["haskell_value"]
@@ -83,16 +59,33 @@ def test_verdict_and_value_match_haskell(vector) -> None:
 
 
 @pytest.mark.parametrize(
-    "vector",
-    [
-        v
-        for v in VECTORS
-        if not v["haskell_ok"]
-        and v["name"] not in INDEFINITE_BIGNUM | INNER_TAG_TEXT | SELF_DESCRIBE
-    ],
-    ids=lambda v: v["name"],
+    "vector", [v for v in VECTORS if not v["haskell_ok"]], ids=lambda v: v["name"]
 )
-def test_error_text_matches_haskell(vector) -> None:
+def test_error_text_matches_haskell(vector: dict[str, Any]) -> None:
     with pytest.raises(CBORDecodeError) as exc:
         loads(bytes.fromhex(vector["cbor"]))
     assert str(exc.value) == "error decoding rational: " + vector["haskell_error"]
+
+
+@pytest.mark.parametrize(
+    "payload, expected",
+    [
+        pytest.param("d8024105", 5, id="tag 2 with a 2-byte head"),
+        pytest.param("da000000034105", -6, id="tag 3 with a 5-byte head"),
+        pytest.param("c25f41004105ff", 5, id="bignum around indefinite bytes"),
+        pytest.param("c25fff", 0, id="bignum around empty indefinite bytes"),
+        pytest.param("d9d9f701", 1, id="self-describe tag"),
+        pytest.param("82d802410582c25f4105ffd9d9f701", [5, [5, 1]], id="in arrays"),
+        pytest.param("d8638201d8024105", CBORTag(99, [1, 5]), id="in another tag"),
+    ],
+)
+def test_heads_outside_tag_30_unchanged(payload: str, expected: object) -> None:
+    # The head checks belong to tag 30 alone: elsewhere these are valid RFC 8949 items
+    assert loads(bytes.fromhex(payload)) == expected
+
+
+def test_rational_after_refused_forms_elsewhere() -> None:
+    # A tag 30 after (or inside) items that tag 30 itself would refuse
+    assert loads(bytes.fromhex("83d8024105d81e820102c25f41ffff")) == [5, Fraction(1, 2), 255]
+    assert loads(bytes.fromhex("d9d9f7d81e820102")) == Fraction(1, 2)
+    assert loads(bytes.fromhex("d81cd81e820102")) == Fraction(1, 2)
