@@ -2491,6 +2491,36 @@
    "cbor": "d81e9f01c25fffff",
    "haskell_ok": false,
    "haskell_error": "expected integer"
+  },
+  {
+   "name": "array length 2^63, then 1, 2",
+   "cbor": "d81e9b80000000000000000102",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "array length 2^64 - 1, then 1, 2",
+   "cbor": "d81e9bffffffffffffffff0102",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "[bignum(bytes length 2^63), 2]",
+   "cbor": "d81e82c25b800000000000000002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, negative bignum(bytes length 2^64 - 1)]",
+   "cbor": "d81e8201c35bffffffffffffffff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[_ 1, bignum(bytes length 2^63)]",
+   "cbor": "d81e9f01c25b8000000000000000ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
   }
  ]
 }

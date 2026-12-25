@@ -184,7 +184,9 @@ struct StackFrame<'py> {
 /// 3 written with a longer head (0xd8 0x02, ...), a bignum around indefinite-length bytes or a
 /// non-byte string, and any other tag around an element, the self-describe tag 55799 included.
 /// cbor2 resolves such tags while decoding, before the rational decoder sees the value, so the
-/// heads are checked here, as they are read. Outside tag 30 nothing changes.
+/// heads are checked here, as they are read. cborg also reads the length of the array and of a
+/// bignum's byte string as an Int and fails at once when it does not fit (see
+/// [`RationalPart::length_text`]). Outside tag 30 nothing changes.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RationalPart {
     /// Not inside a built-in tag 30, or below one of its elements
@@ -206,6 +208,15 @@ impl RationalPart {
             RationalPart::Content => RationalPart::Elements,
             RationalPart::Elements => RationalPart::BignumPayload,
             RationalPart::None | RationalPart::BignumPayload => RationalPart::None,
+        }
+    }
+
+    /// Haskell's error text for a length, in a head accepted here, that does not fit an Int.
+    fn length_text(self, major_type: u8) -> Option<&'static str> {
+        match (self, major_type) {
+            (RationalPart::Content, 4) => Some("expected list len or indef"),
+            (RationalPart::BignumPayload, 2) => Some("expected integer"),
+            _ => None,
         }
     }
 
@@ -463,6 +474,11 @@ pub struct CBORDecoder {
     position: usize,
     // Offset of the initial byte of the most recently read head
     head_offset: usize,
+    // Haskell's text for a length that cborg cannot read as an Int, set by decode() while it
+    // reads the array head of a built-in tag 30 or the byte string head of one of its bignums
+    rational_length_text: Option<&'static str>,
+    // Set when decode_length refused such a length, so decode() reports it unwrapped
+    rational_length_refused: bool,
 }
 
 impl CBORDecoder {
@@ -526,6 +542,8 @@ impl CBORDecoder {
             fp_is_seekable: false,
             position: 0,
             head_offset: 0,
+            rational_length_text: None,
+            rational_length_refused: false,
         };
         if let Some(fp) = fp {
             this.set_fp(fp)?
@@ -684,6 +702,7 @@ impl CBORDecoder {
     /// :param subtype:
     /// :return: the length of the item, or :data:`None` to indicate an indefinite-length item
     fn decode_length(&mut self, py: Python<'_>, subtype: u8) -> PyResult<Option<u64>> {
+        let rational_text = self.rational_length_text.take();
         let length = match subtype {
             ..24 => Some(subtype as u64),
             24 => Some(self.read_exact::<1>(py)?[0] as u64),
@@ -707,6 +726,18 @@ impl CBORDecoder {
                 )));
             }
         };
+        // cborg reads the length of a list (tryConsumeListLenOrIndef) and of a bignum's byte
+        // string (readBytes64) as an Int and fails when it does not fit, before it reads any
+        // content (Codec/CBOR/Read.hs, 0x9b and 0x5b; cardano-node is a 64-bit build)
+        if let Some(text) = rational_text
+            && let Some(value) = length
+            && value > i64::MAX as u64
+        {
+            self.rational_length_refused = true;
+            return Err(CBORDecodeError::new_err(format!(
+                "error decoding rational: {text}"
+            )));
+        }
         if !self.allow_non_preferred
             && let Some(value) = length
             && !argument_is_preferred(subtype, value)
@@ -2324,17 +2355,19 @@ impl CBORDecoder {
                 }
             } else {
                 let (major_type, subtype) = self.read_major_and_subtype(py)?;
-                if let Some(frame) = frames.last()
-                    && let Some(text) =
+                if let Some(frame) = frames.last() {
+                    if let Some(text) =
                         frame
                             .rational
                             .refuse(major_type, subtype, frame.accepts_break)
-                {
-                    return Err(CBORDecodeError::new_err(format!(
-                        "error decoding rational: {text}"
-                    )));
+                    {
+                        return Err(CBORDecodeError::new_err(format!(
+                            "error decoding rational: {text}"
+                        )));
+                    }
+                    self.rational_length_text = frame.rational.length_text(major_type);
                 }
-                match major_type {
+                let result = match major_type {
                     0 => self.decode_uint(py, subtype),
                     1 => self.decode_negint(py, subtype),
                     2 => self.decode_bytestring(py, subtype),
@@ -2359,8 +2392,14 @@ impl CBORDecoder {
                         7 => "special value",
                         _ => unreachable!("invalid major types should have been handled earlier"),
                     };
-                    wrap_exception(py, e, &DisplayName::String(typename))
-                })
+                    if std::mem::take(&mut self.rational_length_refused) {
+                        e
+                    } else {
+                        wrap_exception(py, e, &DisplayName::String(typename))
+                    }
+                });
+                self.rational_length_text = None;
+                result
             };
 
             match result {

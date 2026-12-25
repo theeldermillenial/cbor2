@@ -26,10 +26,13 @@ This library adheres to `Semantic Versioning 2.0 <http://semver.org/>`_.
 
   A bignum around a text string or an integer now fails with ``expected integer`` too, instead
   of cbor2's bignum error, and so do the reserved heads ``0x1c``-``0x1f`` and ``0x3c``-``0x3f``
-  and a break code in a definite-length array. The checks belong to tag 30 alone: elsewhere
-  these items decode as RFC 8949 says. The verdicts and texts of 391 vectors, every bignum head
-  form around every payload kind as numerator and as denominator among them, are recorded from
-  the vibe-node ledger oracle in ``tests/haskell/rational_vectors.json``
+  and a break code in a definite-length array. A length above ``2**63 - 1``, which cborg cannot
+  read as an ``Int``, now fails at once as in Haskell instead of running out of input: ``expected
+  list len or indef`` for the array, ``expected integer`` for a bignum's byte string. The checks
+  belong to tag 30 alone: elsewhere these items decode as RFC 8949 says. The verdicts and texts
+  of 396 vectors, every bignum head form around every payload kind as numerator and as
+  denominator among them, are recorded from the vibe-node ledger oracle in
+  ``tests/haskell/rational_vectors.json``
 
 **6.3.0.post1** (fork release: upstream 6.3.0 merged into the fork line, with every fork change
 up to 6.1.5.post5 and the tag 30 change below)

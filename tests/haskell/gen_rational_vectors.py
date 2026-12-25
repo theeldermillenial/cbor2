@@ -160,12 +160,30 @@ def other_head_contents() -> dict[str, bytes]:
     }
 
 
+def length_contents() -> dict[str, bytes]:
+    """Lengths that cborg reads as an Int and refuses when they do not fit (64-bit build).
+
+    The array of tag 30 (``tryConsumeListLenOrIndef`` 0x9b) and a bignum's byte string
+    (``readBytes64``) fail before any content is read; a length that fits but runs past the
+    input is "end of input", which cbor2 reports as end of stream instead, so it is not here.
+    """
+    big, top = (1 << 63).to_bytes(8, "big"), ((1 << 64) - 1).to_bytes(8, "big")
+    return {
+        "array length 2^63, then 1, 2": b"\x9b" + big + u(1) + u(2),
+        "array length 2^64 - 1, then 1, 2": b"\x9b" + top + u(1) + u(2),
+        "[bignum(bytes length 2^63), 2]": arr(b"\xc2\x5b" + big, u(2)),
+        "[1, negative bignum(bytes length 2^64 - 1)]": arr(u(1), b"\xc3\x5b" + top),
+        "[_ 1, bignum(bytes length 2^63)]": indef(u(1), b"\xc2\x5b" + big),
+    }
+
+
 def contents() -> dict[str, bytes]:
     """Name -> the content of tag 30."""
     return {
         **_base_contents(),
         **bignum_head_contents(),
         **other_head_contents(),
+        **length_contents(),
     }
 
 

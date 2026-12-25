@@ -25,12 +25,13 @@ cover every such form. Outside tag 30 cbor2 keeps reading those as RFC 8949 says
 
 import json
 from fractions import Fraction
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from cbor2 import CBORDecodeError, CBORTag, loads
+from cbor2 import CBORDecodeEOF, CBORDecodeError, CBORDecoder, CBORTag, loads
 
 VECTORS = json.loads((Path(__file__).parent / "haskell" / "rational_vectors.json").read_text())[
     "vectors"
@@ -89,3 +90,42 @@ def test_rational_after_refused_forms_elsewhere() -> None:
     assert loads(bytes.fromhex("83d8024105d81e820102c25f41ffff")) == [5, Fraction(1, 2), 255]
     assert loads(bytes.fromhex("d9d9f7d81e820102")) == Fraction(1, 2)
     assert loads(bytes.fromhex("d81cd81e820102")) == Fraction(1, 2)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        pytest.param("9b80000000000000000102", id="array length 2^63"),
+        pytest.param("c25b8000000000000000", id="bignum bytes length 2^63"),
+        pytest.param("82c25bffffffffffffffff02", id="bignum bytes length 2^64 - 1 in an array"),
+    ],
+)
+def test_lengths_outside_tag_30_unchanged(payload: str) -> None:
+    # Only tag 30 refuses a length that cborg cannot read as an Int: elsewhere the decoder
+    # still runs out of input looking for the content
+    with pytest.raises(CBORDecodeEOF):
+        loads(bytes.fromhex(payload))
+
+
+@pytest.mark.parametrize(
+    "payload, text",
+    [
+        pytest.param("d81e9b80000000000000000102", "expected list len or indef", id="array"),
+        pytest.param("d81e82c25b800000000000000002", "expected integer", id="bignum"),
+    ],
+)
+def test_length_refused_from_a_stream(payload: str, text: str) -> None:
+    # The same refusal when the decoder reads a file object rather than a buffer
+    with pytest.raises(CBORDecodeError) as exc:
+        CBORDecoder(BytesIO(bytes.fromhex(payload))).decode()
+    assert not isinstance(exc.value, CBORDecodeEOF)
+    assert str(exc.value) == "error decoding rational: " + text
+
+
+def test_semantic_decoder_for_tag_30_sees_any_heads() -> None:
+    # A tag 30 entry in semantic_decoders replaces the built-in decoder, head checks included
+    def decode(value: object, immutable: bool) -> object:
+        return ("caller", value)
+
+    raw = bytes.fromhex("d81e82d8024105c25f4102ff")
+    assert loads(raw, semantic_decoders={30: decode}) == ("caller", [5, 2])
