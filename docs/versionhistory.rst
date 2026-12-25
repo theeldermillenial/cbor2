@@ -5,6 +5,23 @@ Version history
 
 This library adheres to `Semantic Versioning 2.0 <http://semver.org/>`_.
 
+**UNRELEASED** (fork)
+
+- Semantic tag 30 (rational) now reads its content as Cardano's Haskell ledger does below
+  protocol version 12 (cardano-ledger-binary ``decodeRationalWithoutTag``): a definite or
+  indefinite array whose every element is an integer or bignum, then exactly two elements, then
+  a non-zero denominator. ``30([1, null])`` used to decode to ``1`` (``Fraction(1, None)``),
+  ``30([1, true])`` to ``1``, ``30(["1/2", null])`` to ``1/2`` and a nested rational or a float
+  element to a value; all of these are now decode errors. The texts are Haskell's, after
+  ``error decoding rational:``: ``expected list len or indef``, ``expected integer``,
+  ``Size mismatch when decoding Rational.\nExpected 2, but found N.`` and
+  ``Denominator cannot be zero``. A negative denominator is still accepted and moves the sign to
+  the numerator, as Haskell's ``n % d`` does. Two limits remain, both documented in
+  ``tests/test_haskell_rational.py``: a bignum element whose bytes are indefinite-length is
+  accepted (cbor2 hands the decoder the integer, not its encoding), and an element that is a
+  malformed tag fails with that tag's own error text. The Haskell verdicts are recorded from the
+  vibe-node ledger oracle in ``tests/haskell/rational_vectors.json``
+
 **6.1.5.post5** (fork release: 6.1.5.post4 plus token reading, strict decoding options,
 pre-encoded data and an iterative encoder)
 

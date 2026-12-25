@@ -898,18 +898,44 @@ def test_rational() -> None:
 
 
 def test_rational_invalid_iterable() -> None:
-    with pytest.raises(CBORDecodeError, match="error decoding rational") as exc_info:
+    # Not an array: Haskell's decodeListLenOrIndef text (see test_haskell_rational.py).
+    with pytest.raises(
+        CBORDecodeError, match="^error decoding rational: expected list len or indef$"
+    ):
         loads(unhexlify("d81e01"))
-
-    assert isinstance(exc_info.value.__cause__, TypeError)
-    assert str(exc_info.value.__cause__) == "input value must be an array"
 
 
 def test_rational_zero_denominator() -> None:
-    with pytest.raises(CBORDecodeError, match="error decoding rational") as exc:
+    with pytest.raises(
+        CBORDecodeError, match="^error decoding rational: Denominator cannot be zero$"
+    ):
         loads(unhexlify("d81e820100"))
 
-    assert isinstance(exc.value.__cause__, ZeroDivisionError)
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        pytest.param("d81e8201f6", id="null denominator"),
+        pytest.param("d81e82f60102", id="null numerator"),
+        pytest.param("d81e8201f5", id="true denominator"),
+        pytest.param("d81e82f93c0002", id="float numerator"),
+        pytest.param("d81e8263312f32f6", id="string numerator"),
+        pytest.param("d81e82d81e82010201", id="nested rational"),
+    ],
+)
+def test_rational_non_integer_element(payload: str) -> None:
+    # Fraction(1, None) is 1 and Fraction("1/2", None) is 1/2: the elements are checked
+    # before Fraction sees them.
+    with pytest.raises(CBORDecodeError, match="^error decoding rational: expected integer$"):
+        loads(unhexlify(payload))
+
+
+def test_rational_indefinite_array() -> None:
+    assert loads(unhexlify("d81e9f0102ff")) == Fraction(1, 2)
+
+
+def test_rational_negative_denominator() -> None:
+    assert loads(unhexlify("d81e820121")) == Fraction(-1, 2)
 
 
 def test_regex() -> None:

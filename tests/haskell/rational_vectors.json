@@ -1,0 +1,504 @@
+{
+ "oracle": {
+  "description": "vibe-node ledger oracle (infra/ledger-oracle), linked against the cardano-node 11.2.4 library set; op decode_primitive, decoder rational (decodeFullDecoder of decodeRational)",
+  "protocol_version": 10,
+  "version": "ledger-oracle for cardano-node 11.2.4 (ghc-9.6.7)\ncardano-ledger-allegra 1.10.2.0\ncardano-ledger-alonzo 1.18.0.0\ncardano-ledger-api 1.15.0.0\ncardano-ledger-babbage 1.15.0.1\ncardano-ledger-binary 1.10.1.0\ncardano-ledger-byron 1.3.0.0\ncardano-ledger-conway 1.24.0.2\ncardano-ledger-core 1.23.0.0\ncardano-ledger-dijkstra 0.5.0.0\ncardano-ledger-mary 1.11.1.1\ncardano-ledger-shelley 1.20.0.1\ncardano-protocol 0.2.0.3\ncardano-protocol-tpraos 1.6.0.1\nouroboros-consensus 5.5.0.0\nouroboros-network 2.1.1.0\ncardano-diffusion 1.4.1.0\ncardano-binary 1.9.1.0\ncardano-crypto-class 2.6.0.1\ncardano-crypto-praos 2.2.4.0\ncardano-slotting 0.2.2.0\ncardano-strict-containers 0.1.6.0\nplutus-core 1.71.0.0\nplutus-ledger-api 1.71.0.0\ncborg 0.2.10.0"
+ },
+ "vectors": [
+  {
+   "name": "[1, null]",
+   "cbor": "d81e8201f6",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[null, 2]",
+   "cbor": "d81e82f602",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[null, null]",
+   "cbor": "d81e82f6f6",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, undefined]",
+   "cbor": "d81e8201f7",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, true]",
+   "cbor": "d81e8201f5",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[true, 2]",
+   "cbor": "d81e82f502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[false, 1]",
+   "cbor": "d81e82f401",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, half 2.0]",
+   "cbor": "d81e8201f94000",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[half 1.0, 2]",
+   "cbor": "d81e82f93c0002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[half 1.0, null]",
+   "cbor": "d81e82f93c00f6",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[single 0.5, 1]",
+   "cbor": "d81e82fa3f00000001",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[double 0.5, 2]",
+   "cbor": "d81e82fb3fe000000000000002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, bytes]",
+   "cbor": "d81e82014102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[bytes, 2]",
+   "cbor": "d81e82410102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[\"1/2\", null]",
+   "cbor": "d81e8263312f32f6",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[\"1\", 2]",
+   "cbor": "d81e82613102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, \"2\"]",
+   "cbor": "d81e82016132",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[[1], 2]",
+   "cbor": "d81e82810102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[{}, 2]",
+   "cbor": "d81e82a002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[30([1, 2]), 1]",
+   "cbor": "d81e82d81e82010201",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, 30([1, 2])]",
+   "cbor": "d81e8201d81e820102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, 2, 3]",
+   "cbor": "d81e83010203",
+   "haskell_ok": false,
+   "haskell_error": "Size mismatch when decoding Rational.\nExpected 2, but found 3."
+  },
+  {
+   "name": "[0, 1, 1]",
+   "cbor": "d81e83000101",
+   "haskell_ok": false,
+   "haskell_error": "Size mismatch when decoding Rational.\nExpected 2, but found 3."
+  },
+  {
+   "name": "[1, 2, null]",
+   "cbor": "d81e830102f6",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, 0, 3]",
+   "cbor": "d81e83010003",
+   "haskell_ok": false,
+   "haskell_error": "Size mismatch when decoding Rational.\nExpected 2, but found 3."
+  },
+  {
+   "name": "[1]",
+   "cbor": "d81e8101",
+   "haskell_ok": false,
+   "haskell_error": "Size mismatch when decoding Rational.\nExpected 2, but found 1."
+  },
+  {
+   "name": "[]",
+   "cbor": "d81e80",
+   "haskell_ok": false,
+   "haskell_error": "Size mismatch when decoding Rational.\nExpected 2, but found 0."
+  },
+  {
+   "name": "[_ ]",
+   "cbor": "d81e9fff",
+   "haskell_ok": false,
+   "haskell_error": "Size mismatch when decoding Rational.\nExpected 2, but found 0."
+  },
+  {
+   "name": "[_ 1]",
+   "cbor": "d81e9f01ff",
+   "haskell_ok": false,
+   "haskell_error": "Size mismatch when decoding Rational.\nExpected 2, but found 1."
+  },
+  {
+   "name": "[_ 1, 2]",
+   "cbor": "d81e9f0102ff",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    2
+   ]
+  },
+  {
+   "name": "[_ 1, 2, 3]",
+   "cbor": "d81e9f010203ff",
+   "haskell_ok": false,
+   "haskell_error": "Size mismatch when decoding Rational.\nExpected 2, but found 3."
+  },
+  {
+   "name": "[_ 1, null]",
+   "cbor": "d81e9f01f6ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[_ 1, 0]",
+   "cbor": "d81e9f0100ff",
+   "haskell_ok": false,
+   "haskell_error": "Denominator cannot be zero"
+  },
+  {
+   "name": "[1, 0]",
+   "cbor": "d81e820100",
+   "haskell_ok": false,
+   "haskell_error": "Denominator cannot be zero"
+  },
+  {
+   "name": "[0, 0]",
+   "cbor": "d81e820000",
+   "haskell_ok": false,
+   "haskell_error": "Denominator cannot be zero"
+  },
+  {
+   "name": "[-1, 0]",
+   "cbor": "d81e822000",
+   "haskell_ok": false,
+   "haskell_error": "Denominator cannot be zero"
+  },
+  {
+   "name": "[1, bignum 0]",
+   "cbor": "d81e8201c240",
+   "haskell_ok": false,
+   "haskell_error": "Denominator cannot be zero"
+  },
+  {
+   "name": "[1, -2]",
+   "cbor": "d81e820121",
+   "haskell_ok": true,
+   "haskell_value": [
+    -1,
+    2
+   ]
+  },
+  {
+   "name": "[-1, -2]",
+   "cbor": "d81e822021",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    2
+   ]
+  },
+  {
+   "name": "[0, -1]",
+   "cbor": "d81e820020",
+   "haskell_ok": true,
+   "haskell_value": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "[-1, 2]",
+   "cbor": "d81e822002",
+   "haskell_ok": true,
+   "haskell_value": [
+    -1,
+    2
+   ]
+  },
+  {
+   "name": "[-2, -2]",
+   "cbor": "d81e822121",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    1
+   ]
+  },
+  {
+   "name": "[1, 2]",
+   "cbor": "d81e820102",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    2
+   ]
+  },
+  {
+   "name": "[2, 4]",
+   "cbor": "d81e820204",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    2
+   ]
+  },
+  {
+   "name": "[1, 1]",
+   "cbor": "d81e820101",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    1
+   ]
+  },
+  {
+   "name": "[0, 1]",
+   "cbor": "d81e820001",
+   "haskell_ok": true,
+   "haskell_value": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "[3, 2]",
+   "cbor": "d81e820302",
+   "haskell_ok": true,
+   "haskell_value": [
+    3,
+    2
+   ]
+  },
+  {
+   "name": "[bignum 1, bignum 2]",
+   "cbor": "d81e82c24101c24102",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    2
+   ]
+  },
+  {
+   "name": "[negative bignum -1, -2]",
+   "cbor": "d81e82c3410021",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    2
+   ]
+  },
+  {
+   "name": "[2^64, 2^65]",
+   "cbor": "d81e82c249010000000000000000c249020000000000000000",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    2
+   ]
+  },
+  {
+   "name": "[1, 2^64]",
+   "cbor": "d81e8201c249010000000000000000",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    18446744073709551616
+   ]
+  },
+  {
+   "name": "[-2^64 - 1, 3]",
+   "cbor": "d81e82c34901000000000000000003",
+   "haskell_ok": true,
+   "haskell_value": [
+    -18446744073709551617,
+    3
+   ]
+  },
+  {
+   "name": "[uint64 1, 2]",
+   "cbor": "d81e821b000000000000000102",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    2
+   ]
+  },
+  {
+   "name": "[2^64 - 1, 2^64 - 1]",
+   "cbor": "d81e821bffffffffffffffff1bffffffffffffffff",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    1
+   ]
+  },
+  {
+   "name": "[-2^64, 1]",
+   "cbor": "d81e823bffffffffffffffff01",
+   "haskell_ok": true,
+   "haskell_value": [
+    -18446744073709551616,
+    1
+   ]
+  },
+  {
+   "name": "[bignum(indefinite bytes) 1, 2]",
+   "cbor": "d81e82c25f4101ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, bignum(indefinite bytes) 2]",
+   "cbor": "d81e8201c25f4102ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[bignum(text), 2]",
+   "cbor": "d81e82c2616102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[bignum(uint), 2]",
+   "cbor": "d81e82c20102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 4 decimal, 2]",
+   "cbor": "d81e82c482200502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 4 decimal]",
+   "cbor": "d81e8201c4822005",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 5 bigfloat]",
+   "cbor": "d81e8201c5820101",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 0 datetime]",
+   "cbor": "d81e8201c074323032302d30312d30315430303a30303a30305a",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 1 epoch]",
+   "cbor": "d81e8201c102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 99 1, 2]",
+   "cbor": "d81e82d8630102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 258 [], 2]",
+   "cbor": "d81e82d901028002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "uint 1",
+   "cbor": "d81e01",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "null",
+   "cbor": "d81ef6",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "bytes",
+   "cbor": "d81e420102",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "text",
+   "cbor": "d81e63312f32",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "map {1: 2}",
+   "cbor": "d81ea10102",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "half 0.5",
+   "cbor": "d81ef93800",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "30([1, 2])",
+   "cbor": "d81ed81e820102",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  }
+ ]
+}
