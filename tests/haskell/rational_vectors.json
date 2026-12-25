@@ -511,6 +511,2016 @@
    "cbor": "d81ed81e820102",
    "haskell_ok": false,
    "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "[tag 2 (1-byte head) bytes 05, 2]",
+   "cbor": "d81e82c2410502",
+   "haskell_ok": true,
+   "haskell_value": [
+    5,
+    2
+   ]
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) bytes 05]",
+   "cbor": "d81e8201c24105",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    5
+   ]
+  },
+  {
+   "name": "[tag 2 (1-byte head) bytes 0005, 2]",
+   "cbor": "d81e82c242000502",
+   "haskell_ok": true,
+   "haskell_value": [
+    5,
+    2
+   ]
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) bytes 0005]",
+   "cbor": "d81e8201c2420005",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    5
+   ]
+  },
+  {
+   "name": "[tag 2 (1-byte head) empty bytes, 2]",
+   "cbor": "d81e82c24002",
+   "haskell_ok": true,
+   "haskell_value": [
+    0,
+    1
+   ]
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) empty bytes]",
+   "cbor": "d81e8201c240",
+   "haskell_ok": false,
+   "haskell_error": "Denominator cannot be zero"
+  },
+  {
+   "name": "[tag 2 (1-byte head) bytes(len 58) 05, 2]",
+   "cbor": "d81e82c258010502",
+   "haskell_ok": true,
+   "haskell_value": [
+    5,
+    2
+   ]
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) bytes(len 58) 05]",
+   "cbor": "d81e8201c2580105",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    5
+   ]
+  },
+  {
+   "name": "[tag 2 (1-byte head) bytes(len 59) 05, 2]",
+   "cbor": "d81e82c25900010502",
+   "haskell_ok": true,
+   "haskell_value": [
+    5,
+    2
+   ]
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) bytes(len 59) 05]",
+   "cbor": "d81e8201c259000105",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    5
+   ]
+  },
+  {
+   "name": "[tag 2 (1-byte head) bytes(len 5a) 05, 2]",
+   "cbor": "d81e82c25a000000010502",
+   "haskell_ok": true,
+   "haskell_value": [
+    5,
+    2
+   ]
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) bytes(len 5a) 05]",
+   "cbor": "d81e8201c25a0000000105",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    5
+   ]
+  },
+  {
+   "name": "[tag 2 (1-byte head) bytes(len 5b) 05, 2]",
+   "cbor": "d81e82c25b00000000000000010502",
+   "haskell_ok": true,
+   "haskell_value": [
+    5,
+    2
+   ]
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) bytes(len 5b) 05]",
+   "cbor": "d81e8201c25b000000000000000105",
+   "haskell_ok": true,
+   "haskell_value": [
+    1,
+    5
+   ]
+  },
+  {
+   "name": "[tag 2 (1-byte head) indefinite bytes [05], 2]",
+   "cbor": "d81e82c25f4105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) indefinite bytes [05]]",
+   "cbor": "d81e8201c25f4105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (1-byte head) indefinite bytes [00, 05], 2]",
+   "cbor": "d81e82c25f41004105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) indefinite bytes [00, 05]]",
+   "cbor": "d81e8201c25f41004105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (1-byte head) indefinite bytes [], 2]",
+   "cbor": "d81e82c25fff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) indefinite bytes []]",
+   "cbor": "d81e8201c25fff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (1-byte head) indefinite bytes [empty], 2]",
+   "cbor": "d81e82c25f40ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) indefinite bytes [empty]]",
+   "cbor": "d81e8201c25f40ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (1-byte head) text, 2]",
+   "cbor": "d81e82c2616102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) text]",
+   "cbor": "d81e8201c26161",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (1-byte head) uint, 2]",
+   "cbor": "d81e82c20502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) uint]",
+   "cbor": "d81e8201c205",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (1-byte head) array, 2]",
+   "cbor": "d81e82c2810502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) array]",
+   "cbor": "d81e8201c28105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (1-byte head) bignum, 2]",
+   "cbor": "d81e82c2c2410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (1-byte head) bignum]",
+   "cbor": "d81e8201c2c24105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) bytes 05, 2]",
+   "cbor": "d81e82d802410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) bytes 05]",
+   "cbor": "d81e8201d8024105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) bytes 0005, 2]",
+   "cbor": "d81e82d80242000502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) bytes 0005]",
+   "cbor": "d81e8201d802420005",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) empty bytes, 2]",
+   "cbor": "d81e82d8024002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) empty bytes]",
+   "cbor": "d81e8201d80240",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) bytes(len 58) 05, 2]",
+   "cbor": "d81e82d80258010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) bytes(len 58) 05]",
+   "cbor": "d81e8201d802580105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) bytes(len 59) 05, 2]",
+   "cbor": "d81e82d8025900010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) bytes(len 59) 05]",
+   "cbor": "d81e8201d80259000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) bytes(len 5a) 05, 2]",
+   "cbor": "d81e82d8025a000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) bytes(len 5a) 05]",
+   "cbor": "d81e8201d8025a0000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) bytes(len 5b) 05, 2]",
+   "cbor": "d81e82d8025b00000000000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) bytes(len 5b) 05]",
+   "cbor": "d81e8201d8025b000000000000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) indefinite bytes [05], 2]",
+   "cbor": "d81e82d8025f4105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) indefinite bytes [05]]",
+   "cbor": "d81e8201d8025f4105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) indefinite bytes [00, 05], 2]",
+   "cbor": "d81e82d8025f41004105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) indefinite bytes [00, 05]]",
+   "cbor": "d81e8201d8025f41004105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) indefinite bytes [], 2]",
+   "cbor": "d81e82d8025fff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) indefinite bytes []]",
+   "cbor": "d81e8201d8025fff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) indefinite bytes [empty], 2]",
+   "cbor": "d81e82d8025f40ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) indefinite bytes [empty]]",
+   "cbor": "d81e8201d8025f40ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) text, 2]",
+   "cbor": "d81e82d802616102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) text]",
+   "cbor": "d81e8201d8026161",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) uint, 2]",
+   "cbor": "d81e82d8020502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) uint]",
+   "cbor": "d81e8201d80205",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) array, 2]",
+   "cbor": "d81e82d802810502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) array]",
+   "cbor": "d81e8201d8028105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d8 head) bignum, 2]",
+   "cbor": "d81e82d802c2410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d8 head) bignum]",
+   "cbor": "d81e8201d802c24105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) bytes 05, 2]",
+   "cbor": "d81e82d90002410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) bytes 05]",
+   "cbor": "d81e8201d900024105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) bytes 0005, 2]",
+   "cbor": "d81e82d9000242000502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) bytes 0005]",
+   "cbor": "d81e8201d90002420005",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) empty bytes, 2]",
+   "cbor": "d81e82d900024002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) empty bytes]",
+   "cbor": "d81e8201d9000240",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) bytes(len 58) 05, 2]",
+   "cbor": "d81e82d9000258010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) bytes(len 58) 05]",
+   "cbor": "d81e8201d90002580105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) bytes(len 59) 05, 2]",
+   "cbor": "d81e82d900025900010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) bytes(len 59) 05]",
+   "cbor": "d81e8201d9000259000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) bytes(len 5a) 05, 2]",
+   "cbor": "d81e82d900025a000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) bytes(len 5a) 05]",
+   "cbor": "d81e8201d900025a0000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) bytes(len 5b) 05, 2]",
+   "cbor": "d81e82d900025b00000000000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) bytes(len 5b) 05]",
+   "cbor": "d81e8201d900025b000000000000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) indefinite bytes [05], 2]",
+   "cbor": "d81e82d900025f4105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) indefinite bytes [05]]",
+   "cbor": "d81e8201d900025f4105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) indefinite bytes [00, 05], 2]",
+   "cbor": "d81e82d900025f41004105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) indefinite bytes [00, 05]]",
+   "cbor": "d81e8201d900025f41004105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) indefinite bytes [], 2]",
+   "cbor": "d81e82d900025fff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) indefinite bytes []]",
+   "cbor": "d81e8201d900025fff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) indefinite bytes [empty], 2]",
+   "cbor": "d81e82d900025f40ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) indefinite bytes [empty]]",
+   "cbor": "d81e8201d900025f40ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) text, 2]",
+   "cbor": "d81e82d90002616102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) text]",
+   "cbor": "d81e8201d900026161",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) uint, 2]",
+   "cbor": "d81e82d900020502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) uint]",
+   "cbor": "d81e8201d9000205",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) array, 2]",
+   "cbor": "d81e82d90002810502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) array]",
+   "cbor": "d81e8201d900028105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (d9 head) bignum, 2]",
+   "cbor": "d81e82d90002c2410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (d9 head) bignum]",
+   "cbor": "d81e8201d90002c24105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) bytes 05, 2]",
+   "cbor": "d81e82da00000002410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) bytes 05]",
+   "cbor": "d81e8201da000000024105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) bytes 0005, 2]",
+   "cbor": "d81e82da0000000242000502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) bytes 0005]",
+   "cbor": "d81e8201da00000002420005",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) empty bytes, 2]",
+   "cbor": "d81e82da000000024002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) empty bytes]",
+   "cbor": "d81e8201da0000000240",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) bytes(len 58) 05, 2]",
+   "cbor": "d81e82da0000000258010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) bytes(len 58) 05]",
+   "cbor": "d81e8201da00000002580105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) bytes(len 59) 05, 2]",
+   "cbor": "d81e82da000000025900010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) bytes(len 59) 05]",
+   "cbor": "d81e8201da0000000259000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) bytes(len 5a) 05, 2]",
+   "cbor": "d81e82da000000025a000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) bytes(len 5a) 05]",
+   "cbor": "d81e8201da000000025a0000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) bytes(len 5b) 05, 2]",
+   "cbor": "d81e82da000000025b00000000000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) bytes(len 5b) 05]",
+   "cbor": "d81e8201da000000025b000000000000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) indefinite bytes [05], 2]",
+   "cbor": "d81e82da000000025f4105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) indefinite bytes [05]]",
+   "cbor": "d81e8201da000000025f4105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) indefinite bytes [00, 05], 2]",
+   "cbor": "d81e82da000000025f41004105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) indefinite bytes [00, 05]]",
+   "cbor": "d81e8201da000000025f41004105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) indefinite bytes [], 2]",
+   "cbor": "d81e82da000000025fff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) indefinite bytes []]",
+   "cbor": "d81e8201da000000025fff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) indefinite bytes [empty], 2]",
+   "cbor": "d81e82da000000025f40ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) indefinite bytes [empty]]",
+   "cbor": "d81e8201da000000025f40ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) text, 2]",
+   "cbor": "d81e82da00000002616102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) text]",
+   "cbor": "d81e8201da000000026161",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) uint, 2]",
+   "cbor": "d81e82da000000020502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) uint]",
+   "cbor": "d81e8201da0000000205",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) array, 2]",
+   "cbor": "d81e82da00000002810502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) array]",
+   "cbor": "d81e8201da000000028105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (da head) bignum, 2]",
+   "cbor": "d81e82da00000002c2410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (da head) bignum]",
+   "cbor": "d81e8201da00000002c24105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) bytes 05, 2]",
+   "cbor": "d81e82db0000000000000002410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) bytes 05]",
+   "cbor": "d81e8201db00000000000000024105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) bytes 0005, 2]",
+   "cbor": "d81e82db000000000000000242000502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) bytes 0005]",
+   "cbor": "d81e8201db0000000000000002420005",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) empty bytes, 2]",
+   "cbor": "d81e82db00000000000000024002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) empty bytes]",
+   "cbor": "d81e8201db000000000000000240",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) bytes(len 58) 05, 2]",
+   "cbor": "d81e82db000000000000000258010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) bytes(len 58) 05]",
+   "cbor": "d81e8201db0000000000000002580105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) bytes(len 59) 05, 2]",
+   "cbor": "d81e82db00000000000000025900010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) bytes(len 59) 05]",
+   "cbor": "d81e8201db000000000000000259000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) bytes(len 5a) 05, 2]",
+   "cbor": "d81e82db00000000000000025a000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) bytes(len 5a) 05]",
+   "cbor": "d81e8201db00000000000000025a0000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) bytes(len 5b) 05, 2]",
+   "cbor": "d81e82db00000000000000025b00000000000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) bytes(len 5b) 05]",
+   "cbor": "d81e8201db00000000000000025b000000000000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) indefinite bytes [05], 2]",
+   "cbor": "d81e82db00000000000000025f4105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) indefinite bytes [05]]",
+   "cbor": "d81e8201db00000000000000025f4105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) indefinite bytes [00, 05], 2]",
+   "cbor": "d81e82db00000000000000025f41004105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) indefinite bytes [00, 05]]",
+   "cbor": "d81e8201db00000000000000025f41004105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) indefinite bytes [], 2]",
+   "cbor": "d81e82db00000000000000025fff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) indefinite bytes []]",
+   "cbor": "d81e8201db00000000000000025fff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) indefinite bytes [empty], 2]",
+   "cbor": "d81e82db00000000000000025f40ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) indefinite bytes [empty]]",
+   "cbor": "d81e8201db00000000000000025f40ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) text, 2]",
+   "cbor": "d81e82db0000000000000002616102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) text]",
+   "cbor": "d81e8201db00000000000000026161",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) uint, 2]",
+   "cbor": "d81e82db00000000000000020502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) uint]",
+   "cbor": "d81e8201db000000000000000205",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) array, 2]",
+   "cbor": "d81e82db0000000000000002810502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) array]",
+   "cbor": "d81e8201db00000000000000028105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 2 (db head) bignum, 2]",
+   "cbor": "d81e82db0000000000000002c2410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 2 (db head) bignum]",
+   "cbor": "d81e8201db0000000000000002c24105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (1-byte head) bytes 05, 2]",
+   "cbor": "d81e82c3410502",
+   "haskell_ok": true,
+   "haskell_value": [
+    -3,
+    1
+   ]
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) bytes 05]",
+   "cbor": "d81e8201c34105",
+   "haskell_ok": true,
+   "haskell_value": [
+    -1,
+    6
+   ]
+  },
+  {
+   "name": "[tag 3 (1-byte head) bytes 0005, 2]",
+   "cbor": "d81e82c342000502",
+   "haskell_ok": true,
+   "haskell_value": [
+    -3,
+    1
+   ]
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) bytes 0005]",
+   "cbor": "d81e8201c3420005",
+   "haskell_ok": true,
+   "haskell_value": [
+    -1,
+    6
+   ]
+  },
+  {
+   "name": "[tag 3 (1-byte head) empty bytes, 2]",
+   "cbor": "d81e82c34002",
+   "haskell_ok": true,
+   "haskell_value": [
+    -1,
+    2
+   ]
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) empty bytes]",
+   "cbor": "d81e8201c340",
+   "haskell_ok": true,
+   "haskell_value": [
+    -1,
+    1
+   ]
+  },
+  {
+   "name": "[tag 3 (1-byte head) bytes(len 58) 05, 2]",
+   "cbor": "d81e82c358010502",
+   "haskell_ok": true,
+   "haskell_value": [
+    -3,
+    1
+   ]
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) bytes(len 58) 05]",
+   "cbor": "d81e8201c3580105",
+   "haskell_ok": true,
+   "haskell_value": [
+    -1,
+    6
+   ]
+  },
+  {
+   "name": "[tag 3 (1-byte head) bytes(len 59) 05, 2]",
+   "cbor": "d81e82c35900010502",
+   "haskell_ok": true,
+   "haskell_value": [
+    -3,
+    1
+   ]
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) bytes(len 59) 05]",
+   "cbor": "d81e8201c359000105",
+   "haskell_ok": true,
+   "haskell_value": [
+    -1,
+    6
+   ]
+  },
+  {
+   "name": "[tag 3 (1-byte head) bytes(len 5a) 05, 2]",
+   "cbor": "d81e82c35a000000010502",
+   "haskell_ok": true,
+   "haskell_value": [
+    -3,
+    1
+   ]
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) bytes(len 5a) 05]",
+   "cbor": "d81e8201c35a0000000105",
+   "haskell_ok": true,
+   "haskell_value": [
+    -1,
+    6
+   ]
+  },
+  {
+   "name": "[tag 3 (1-byte head) bytes(len 5b) 05, 2]",
+   "cbor": "d81e82c35b00000000000000010502",
+   "haskell_ok": true,
+   "haskell_value": [
+    -3,
+    1
+   ]
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) bytes(len 5b) 05]",
+   "cbor": "d81e8201c35b000000000000000105",
+   "haskell_ok": true,
+   "haskell_value": [
+    -1,
+    6
+   ]
+  },
+  {
+   "name": "[tag 3 (1-byte head) indefinite bytes [05], 2]",
+   "cbor": "d81e82c35f4105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) indefinite bytes [05]]",
+   "cbor": "d81e8201c35f4105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (1-byte head) indefinite bytes [00, 05], 2]",
+   "cbor": "d81e82c35f41004105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) indefinite bytes [00, 05]]",
+   "cbor": "d81e8201c35f41004105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (1-byte head) indefinite bytes [], 2]",
+   "cbor": "d81e82c35fff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) indefinite bytes []]",
+   "cbor": "d81e8201c35fff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (1-byte head) indefinite bytes [empty], 2]",
+   "cbor": "d81e82c35f40ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) indefinite bytes [empty]]",
+   "cbor": "d81e8201c35f40ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (1-byte head) text, 2]",
+   "cbor": "d81e82c3616102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) text]",
+   "cbor": "d81e8201c36161",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (1-byte head) uint, 2]",
+   "cbor": "d81e82c30502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) uint]",
+   "cbor": "d81e8201c305",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (1-byte head) array, 2]",
+   "cbor": "d81e82c3810502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) array]",
+   "cbor": "d81e8201c38105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (1-byte head) bignum, 2]",
+   "cbor": "d81e82c3c2410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (1-byte head) bignum]",
+   "cbor": "d81e8201c3c24105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) bytes 05, 2]",
+   "cbor": "d81e82d803410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) bytes 05]",
+   "cbor": "d81e8201d8034105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) bytes 0005, 2]",
+   "cbor": "d81e82d80342000502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) bytes 0005]",
+   "cbor": "d81e8201d803420005",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) empty bytes, 2]",
+   "cbor": "d81e82d8034002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) empty bytes]",
+   "cbor": "d81e8201d80340",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) bytes(len 58) 05, 2]",
+   "cbor": "d81e82d80358010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) bytes(len 58) 05]",
+   "cbor": "d81e8201d803580105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) bytes(len 59) 05, 2]",
+   "cbor": "d81e82d8035900010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) bytes(len 59) 05]",
+   "cbor": "d81e8201d80359000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) bytes(len 5a) 05, 2]",
+   "cbor": "d81e82d8035a000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) bytes(len 5a) 05]",
+   "cbor": "d81e8201d8035a0000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) bytes(len 5b) 05, 2]",
+   "cbor": "d81e82d8035b00000000000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) bytes(len 5b) 05]",
+   "cbor": "d81e8201d8035b000000000000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) indefinite bytes [05], 2]",
+   "cbor": "d81e82d8035f4105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) indefinite bytes [05]]",
+   "cbor": "d81e8201d8035f4105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) indefinite bytes [00, 05], 2]",
+   "cbor": "d81e82d8035f41004105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) indefinite bytes [00, 05]]",
+   "cbor": "d81e8201d8035f41004105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) indefinite bytes [], 2]",
+   "cbor": "d81e82d8035fff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) indefinite bytes []]",
+   "cbor": "d81e8201d8035fff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) indefinite bytes [empty], 2]",
+   "cbor": "d81e82d8035f40ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) indefinite bytes [empty]]",
+   "cbor": "d81e8201d8035f40ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) text, 2]",
+   "cbor": "d81e82d803616102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) text]",
+   "cbor": "d81e8201d8036161",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) uint, 2]",
+   "cbor": "d81e82d8030502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) uint]",
+   "cbor": "d81e8201d80305",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) array, 2]",
+   "cbor": "d81e82d803810502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) array]",
+   "cbor": "d81e8201d8038105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d8 head) bignum, 2]",
+   "cbor": "d81e82d803c2410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d8 head) bignum]",
+   "cbor": "d81e8201d803c24105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) bytes 05, 2]",
+   "cbor": "d81e82d90003410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) bytes 05]",
+   "cbor": "d81e8201d900034105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) bytes 0005, 2]",
+   "cbor": "d81e82d9000342000502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) bytes 0005]",
+   "cbor": "d81e8201d90003420005",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) empty bytes, 2]",
+   "cbor": "d81e82d900034002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) empty bytes]",
+   "cbor": "d81e8201d9000340",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) bytes(len 58) 05, 2]",
+   "cbor": "d81e82d9000358010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) bytes(len 58) 05]",
+   "cbor": "d81e8201d90003580105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) bytes(len 59) 05, 2]",
+   "cbor": "d81e82d900035900010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) bytes(len 59) 05]",
+   "cbor": "d81e8201d9000359000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) bytes(len 5a) 05, 2]",
+   "cbor": "d81e82d900035a000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) bytes(len 5a) 05]",
+   "cbor": "d81e8201d900035a0000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) bytes(len 5b) 05, 2]",
+   "cbor": "d81e82d900035b00000000000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) bytes(len 5b) 05]",
+   "cbor": "d81e8201d900035b000000000000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) indefinite bytes [05], 2]",
+   "cbor": "d81e82d900035f4105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) indefinite bytes [05]]",
+   "cbor": "d81e8201d900035f4105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) indefinite bytes [00, 05], 2]",
+   "cbor": "d81e82d900035f41004105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) indefinite bytes [00, 05]]",
+   "cbor": "d81e8201d900035f41004105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) indefinite bytes [], 2]",
+   "cbor": "d81e82d900035fff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) indefinite bytes []]",
+   "cbor": "d81e8201d900035fff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) indefinite bytes [empty], 2]",
+   "cbor": "d81e82d900035f40ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) indefinite bytes [empty]]",
+   "cbor": "d81e8201d900035f40ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) text, 2]",
+   "cbor": "d81e82d90003616102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) text]",
+   "cbor": "d81e8201d900036161",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) uint, 2]",
+   "cbor": "d81e82d900030502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) uint]",
+   "cbor": "d81e8201d9000305",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) array, 2]",
+   "cbor": "d81e82d90003810502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) array]",
+   "cbor": "d81e8201d900038105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (d9 head) bignum, 2]",
+   "cbor": "d81e82d90003c2410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (d9 head) bignum]",
+   "cbor": "d81e8201d90003c24105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) bytes 05, 2]",
+   "cbor": "d81e82da00000003410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) bytes 05]",
+   "cbor": "d81e8201da000000034105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) bytes 0005, 2]",
+   "cbor": "d81e82da0000000342000502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) bytes 0005]",
+   "cbor": "d81e8201da00000003420005",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) empty bytes, 2]",
+   "cbor": "d81e82da000000034002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) empty bytes]",
+   "cbor": "d81e8201da0000000340",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) bytes(len 58) 05, 2]",
+   "cbor": "d81e82da0000000358010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) bytes(len 58) 05]",
+   "cbor": "d81e8201da00000003580105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) bytes(len 59) 05, 2]",
+   "cbor": "d81e82da000000035900010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) bytes(len 59) 05]",
+   "cbor": "d81e8201da0000000359000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) bytes(len 5a) 05, 2]",
+   "cbor": "d81e82da000000035a000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) bytes(len 5a) 05]",
+   "cbor": "d81e8201da000000035a0000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) bytes(len 5b) 05, 2]",
+   "cbor": "d81e82da000000035b00000000000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) bytes(len 5b) 05]",
+   "cbor": "d81e8201da000000035b000000000000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) indefinite bytes [05], 2]",
+   "cbor": "d81e82da000000035f4105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) indefinite bytes [05]]",
+   "cbor": "d81e8201da000000035f4105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) indefinite bytes [00, 05], 2]",
+   "cbor": "d81e82da000000035f41004105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) indefinite bytes [00, 05]]",
+   "cbor": "d81e8201da000000035f41004105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) indefinite bytes [], 2]",
+   "cbor": "d81e82da000000035fff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) indefinite bytes []]",
+   "cbor": "d81e8201da000000035fff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) indefinite bytes [empty], 2]",
+   "cbor": "d81e82da000000035f40ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) indefinite bytes [empty]]",
+   "cbor": "d81e8201da000000035f40ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) text, 2]",
+   "cbor": "d81e82da00000003616102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) text]",
+   "cbor": "d81e8201da000000036161",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) uint, 2]",
+   "cbor": "d81e82da000000030502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) uint]",
+   "cbor": "d81e8201da0000000305",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) array, 2]",
+   "cbor": "d81e82da00000003810502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) array]",
+   "cbor": "d81e8201da000000038105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (da head) bignum, 2]",
+   "cbor": "d81e82da00000003c2410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (da head) bignum]",
+   "cbor": "d81e8201da00000003c24105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) bytes 05, 2]",
+   "cbor": "d81e82db0000000000000003410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) bytes 05]",
+   "cbor": "d81e8201db00000000000000034105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) bytes 0005, 2]",
+   "cbor": "d81e82db000000000000000342000502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) bytes 0005]",
+   "cbor": "d81e8201db0000000000000003420005",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) empty bytes, 2]",
+   "cbor": "d81e82db00000000000000034002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) empty bytes]",
+   "cbor": "d81e8201db000000000000000340",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) bytes(len 58) 05, 2]",
+   "cbor": "d81e82db000000000000000358010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) bytes(len 58) 05]",
+   "cbor": "d81e8201db0000000000000003580105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) bytes(len 59) 05, 2]",
+   "cbor": "d81e82db00000000000000035900010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) bytes(len 59) 05]",
+   "cbor": "d81e8201db000000000000000359000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) bytes(len 5a) 05, 2]",
+   "cbor": "d81e82db00000000000000035a000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) bytes(len 5a) 05]",
+   "cbor": "d81e8201db00000000000000035a0000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) bytes(len 5b) 05, 2]",
+   "cbor": "d81e82db00000000000000035b00000000000000010502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) bytes(len 5b) 05]",
+   "cbor": "d81e8201db00000000000000035b000000000000000105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) indefinite bytes [05], 2]",
+   "cbor": "d81e82db00000000000000035f4105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) indefinite bytes [05]]",
+   "cbor": "d81e8201db00000000000000035f4105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) indefinite bytes [00, 05], 2]",
+   "cbor": "d81e82db00000000000000035f41004105ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) indefinite bytes [00, 05]]",
+   "cbor": "d81e8201db00000000000000035f41004105ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) indefinite bytes [], 2]",
+   "cbor": "d81e82db00000000000000035fff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) indefinite bytes []]",
+   "cbor": "d81e8201db00000000000000035fff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) indefinite bytes [empty], 2]",
+   "cbor": "d81e82db00000000000000035f40ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) indefinite bytes [empty]]",
+   "cbor": "d81e8201db00000000000000035f40ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) text, 2]",
+   "cbor": "d81e82db0000000000000003616102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) text]",
+   "cbor": "d81e8201db00000000000000036161",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) uint, 2]",
+   "cbor": "d81e82db00000000000000030502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) uint]",
+   "cbor": "d81e8201db000000000000000305",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) array, 2]",
+   "cbor": "d81e82db0000000000000003810502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) array]",
+   "cbor": "d81e8201db00000000000000038105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 3 (db head) bignum, 2]",
+   "cbor": "d81e82db0000000000000003c2410502",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, tag 3 (db head) bignum]",
+   "cbor": "d81e8201db0000000000000003c24105",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[shareable 1, 2]",
+   "cbor": "d81e82d81c0102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, shareable 2]",
+   "cbor": "d81e8201d81c02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[shareable bignum 1, 2]",
+   "cbor": "d81e82d81cc2410102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "shareable [1, 2]",
+   "cbor": "d81ed81c820102",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "[1, tag 55799 bignum 2]",
+   "cbor": "d81e8201d9d9f7c24102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[tag 256 1, 2]",
+   "cbor": "d81e82d901000102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "tag 256 [1, 2]",
+   "cbor": "d81ed90100820102",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "[1, break]",
+   "cbor": "d81e8201ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[break, 2]",
+   "cbor": "d81e82ff02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[reserved 1c, 2]",
+   "cbor": "d81e821c02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, reserved 3e]",
+   "cbor": "d81e82013e",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[uint indefinite 1f, 2]",
+   "cbor": "d81e821f02",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "array head reserved 9c",
+   "cbor": "d81e9c",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "[_ 1, tag 2 (d8 head) bytes 02]",
+   "cbor": "d81e9f01d8024102ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[_ tag 3 (1-byte head) bytes 01, 2]",
+   "cbor": "d81e9fc3410102ff",
+   "haskell_ok": true,
+   "haskell_value": [
+    -1,
+    1
+   ]
+  },
+  {
+   "name": "[_ 1, tag 2 (1-byte head) indefinite bytes []]",
+   "cbor": "d81e9f01c25fffff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "array length 2^63, then 1, 2",
+   "cbor": "d81e9b80000000000000000102",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "array length 2^64 - 1, then 1, 2",
+   "cbor": "d81e9bffffffffffffffff0102",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
+   "name": "[bignum(bytes length 2^63), 2]",
+   "cbor": "d81e82c25b800000000000000002",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[1, negative bignum(bytes length 2^64 - 1)]",
+   "cbor": "d81e8201c35bffffffffffffffff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "[_ 1, bignum(bytes length 2^63)]",
+   "cbor": "d81e9f01c25b8000000000000000ff",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
   }
  ]
 }

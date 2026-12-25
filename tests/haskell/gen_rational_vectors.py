@@ -34,7 +34,9 @@ import random
 import re
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 ORACLE_IMAGE = os.environ.get("LEDGER_ORACLE_IMAGE", "vibe-node/ledger-oracle:11.2.4-m757r")
 VERSION = 10
@@ -93,8 +95,99 @@ INDEF_BIGNUM_1 = tag(2, b"\x5f" + bs(b"\x01") + b"\xff")
 INDEF_BIGNUM_2 = tag(2, b"\x5f" + bs(b"\x02") + b"\xff")
 
 
-def contents() -> dict:
+# Tag heads for a bignum (tag 2 or 3): cborg's decodeInteger takes only the 1-byte form
+# (0xc2, 0xc3); the longer forms carry the same tag number.
+BIGNUM_HEADS: dict[str, Callable[[int], bytes]] = {
+    "1-byte": lambda t: bytes([0xC0 | t]),
+    "d8": lambda t: b"\xd8" + t.to_bytes(1, "big"),
+    "d9": lambda t: b"\xd9" + t.to_bytes(2, "big"),
+    "da": lambda t: b"\xda" + t.to_bytes(4, "big"),
+    "db": lambda t: b"\xdb" + t.to_bytes(8, "big"),
+}
+# Bignum payloads: definite byte strings (minimal and longer length heads, empty) and
+# indefinite ones (one chunk, two chunks, none), and payloads that are not byte strings.
+BIGNUM_PAYLOADS = {
+    "bytes 05": b"\x41\x05",
+    "bytes 0005": b"\x42\x00\x05",
+    "empty bytes": b"\x40",
+    "bytes(len 58) 05": b"\x58\x01\x05",
+    "bytes(len 59) 05": b"\x59\x00\x01\x05",
+    "bytes(len 5a) 05": b"\x5a\x00\x00\x00\x01\x05",
+    "bytes(len 5b) 05": b"\x5b" + (1).to_bytes(8, "big") + b"\x05",
+    "indefinite bytes [05]": b"\x5f\x41\x05\xff",
+    "indefinite bytes [00, 05]": b"\x5f\x41\x00\x41\x05\xff",
+    "indefinite bytes []": b"\x5f\xff",
+    "indefinite bytes [empty]": b"\x5f\x40\xff",
+    "text": text("a"),
+    "uint": u(5),
+    "array": arr(u(5)),
+    "bignum": tag(2, bs(b"\x05")),
+}
+
+
+def bignum_head_contents() -> dict[str, bytes]:
+    """Every bignum tag head form around every payload, as numerator and as denominator."""
+    out = {}
+    for t in (2, 3):
+        for head_name, head in BIGNUM_HEADS.items():
+            for payload_name, payload in BIGNUM_PAYLOADS.items():
+                item = head(t) + payload
+                name = f"tag {t} ({head_name} head) {payload_name}"
+                out[f"[{name}, 2]"] = arr(item, u(2))
+                out[f"[1, {name}]"] = arr(u(1), item)
+    return out
+
+
+def other_head_contents() -> dict[str, bytes]:
+    """Heads around or in place of an element or the array that cbor2 resolves itself."""
+    return {
+        "[shareable 1, 2]": arr(tag(28, u(1)), u(2)),
+        "[1, shareable 2]": arr(u(1), tag(28, u(2))),
+        "[shareable bignum 1, 2]": arr(tag(28, bignum(1)), u(2)),
+        "shareable [1, 2]": tag(28, arr(u(1), u(2))),
+        "[1, tag 55799 bignum 2]": arr(u(1), tag(55799, bignum(2))),
+        "[tag 256 1, 2]": arr(tag(256, u(1)), u(2)),
+        "tag 256 [1, 2]": tag(256, arr(u(1), u(2))),
+        "[1, break]": b"\x82\x01\xff",
+        "[break, 2]": b"\x82\xff\x02",
+        "[reserved 1c, 2]": arr(b"\x1c", u(2)),
+        "[1, reserved 3e]": arr(u(1), b"\x3e"),
+        "[uint indefinite 1f, 2]": arr(b"\x1f", u(2)),
+        "array head reserved 9c": b"\x9c",
+        "[_ 1, tag 2 (d8 head) bytes 02]": indef(u(1), b"\xd8\x02\x41\x02"),
+        "[_ tag 3 (1-byte head) bytes 01, 2]": indef(tag(3, bs(b"\x01")), u(2)),
+        "[_ 1, tag 2 (1-byte head) indefinite bytes []]": indef(u(1), b"\xc2\x5f\xff"),
+    }
+
+
+def length_contents() -> dict[str, bytes]:
+    """Lengths that cborg reads as an Int and refuses when they do not fit (64-bit build).
+
+    The array of tag 30 (``tryConsumeListLenOrIndef`` 0x9b) and a bignum's byte string
+    (``readBytes64``) fail before any content is read; a length that fits but runs past the
+    input is "end of input", which cbor2 reports as end of stream instead, so it is not here.
+    """
+    big, top = (1 << 63).to_bytes(8, "big"), ((1 << 64) - 1).to_bytes(8, "big")
+    return {
+        "array length 2^63, then 1, 2": b"\x9b" + big + u(1) + u(2),
+        "array length 2^64 - 1, then 1, 2": b"\x9b" + top + u(1) + u(2),
+        "[bignum(bytes length 2^63), 2]": arr(b"\xc2\x5b" + big, u(2)),
+        "[1, negative bignum(bytes length 2^64 - 1)]": arr(u(1), b"\xc3\x5b" + top),
+        "[_ 1, bignum(bytes length 2^63)]": indef(u(1), b"\xc2\x5b" + big),
+    }
+
+
+def contents() -> dict[str, bytes]:
     """Name -> the content of tag 30."""
+    return {
+        **_base_contents(),
+        **bignum_head_contents(),
+        **other_head_contents(),
+        **length_contents(),
+    }
+
+
+def _base_contents() -> dict[str, bytes]:
     return {
         "[1, null]": arr(u(1), NULL),
         "[null, 2]": arr(NULL, u(2)),
@@ -174,7 +267,7 @@ def contents() -> dict:
     }
 
 
-def ask_oracle(cbors: list) -> list:
+def ask_oracle(cbors: list[bytes]) -> list[dict[str, Any]]:
     reqs = [
         json.dumps(
             {
@@ -202,14 +295,17 @@ def ask_oracle(cbors: list) -> list:
 _FAILURE = re.compile(r'DeserialiseFailure \d+ "(.*)"', re.DOTALL)
 
 
-def verdict(answer: dict) -> dict:
+def verdict(answer: dict[str, Any]) -> dict[str, Any]:
     if answer["ok"]:
         return {"haskell_ok": True, "haskell_value": answer["value"]["rational"]}
     error = answer["error"]
     if error["kind"] != "DeserialiseFailure":
         # Leftover input or an oracle error: not a verdict on the rational itself.
         raise RuntimeError(f"unexpected oracle answer: {answer}")
-    text_ = json.loads('"' + _FAILURE.fullmatch(error["text"]).group(1) + '"')
+    match = _FAILURE.fullmatch(error["text"])
+    if match is None:
+        raise RuntimeError(f"unexpected oracle error text: {answer}")
+    text_ = json.loads('"' + match.group(1) + '"')
     return {"haskell_ok": False, "haskell_error": text_}
 
 
@@ -224,7 +320,7 @@ def oracle_version() -> str:
     return p.stdout.strip()
 
 
-def build() -> dict:
+def build() -> dict[str, Any]:
     names = contents()
     cbors = [tag(30, c) for c in names.values()]
     vectors = [
@@ -245,7 +341,7 @@ def build() -> dict:
     }
 
 
-def _cbor2_verdict(raw: bytes) -> dict:
+def _cbor2_verdict(raw: bytes) -> dict[str, Any]:
     import cbor2
 
     try:
@@ -270,7 +366,13 @@ def _random_item(rng: random.Random, depth: int = 0) -> bytes:
     if pick == 5:
         return rng.choice([bs(b""), bs(b"\x01"), text("1"), text("")])
     if pick == 6:
-        return rng.choice([INDEF_BIGNUM_1, tag(3, b"\x5f\xff"), tag(2, text("a"))])
+        if rng.random() < 0.5:
+            return rng.choice([INDEF_BIGNUM_1, tag(3, b"\x5f\xff"), tag(2, text("a"))])
+        # A bignum head form around a payload, or a tag cbor2 resolves itself around an item
+        if rng.random() < 0.7:
+            head = rng.choice(list(BIGNUM_HEADS.values()))(rng.choice([2, 3]))
+            return head + rng.choice(list(BIGNUM_PAYLOADS.values()))
+        return tag(rng.choice([28, 256, 55799]), _random_item(rng, depth + 1))
     if pick == 7:
         # A uint written with a longer head than needed.
         v = rng.randrange(1, 300)
@@ -324,7 +426,7 @@ def fuzz(count: int, seed: int) -> int:
     return 1 if disagree or texts else 0
 
 
-def main(argv: list) -> int:
+def main(argv: list[str]) -> int:
     if "--fuzz" in argv:
         count = int(argv[argv.index("--fuzz") + 1])
         seed = int(argv[argv.index("--seed") + 1]) if "--seed" in argv else 0

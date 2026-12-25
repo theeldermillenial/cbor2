@@ -8,6 +8,33 @@ This library adheres to `Semantic Versioning 2.0 <http://semver.org/>`_.
 **6.3.0.post1** (fork release: upstream 6.3.0 merged into the fork line, with every fork change
 up to 6.1.5.post5 and the tag 30 change below)
 
+- Semantic tag 30 (rational) now also checks the encoded heads of its content as Cardano's
+  Haskell ledger does, which removes the three limits recorded for the tag 30 change below. cborg's
+  ``decodeListLenOrIndef`` and ``decodeInteger`` (cborg 0.2.10.0 ``tryConsumeInteger``,
+  ``Codec/CBOR/Read.hs``), which cardano-ledger-binary's ``decodeRationalWithoutTag`` uses,
+  decide on the head bytes rather than on a decoded value: the content must start with an
+  array head, and every element must be an integer head or a bignum whose tag head is the
+  single byte ``0xc2`` or ``0xc3``, around a definite-length byte string (any length width,
+  empty included). The following were accepted inside tag 30 and are now refused with
+  Haskell's ``expected integer`` (``expected list len or indef`` for the content), after
+  ``error decoding rational:``:
+
+  - a tag 2 or 3 written with a longer head (``d8 02``, ``d9 00 02``, ``da ...``, ``db ...``)
+  - a bignum around an indefinite-length byte string, even one with a single chunk or none
+  - the self-describe tag 55799, the shareable tag 28 or the string namespace tag 256 around
+    an element or around the array; cbor2 resolves these while decoding, but cborg never
+    skips a tag
+
+  A bignum around a text string or an integer now fails with ``expected integer`` too, instead
+  of cbor2's bignum error, and so do the reserved heads ``0x1c``-``0x1f`` and ``0x3c``-``0x3f``
+  and a break code in a definite-length array. A length above ``2**63 - 1``, which cborg cannot
+  read as an ``Int``, now fails at once as in Haskell instead of running out of input: ``expected
+  list len or indef`` for the array, ``expected integer`` for a bignum's byte string. The checks
+  belong to tag 30 alone: elsewhere these items decode as RFC 8949 says. The verdicts and texts
+  of 396 vectors, every bignum head form around every payload kind as numerator and as
+  denominator among them, are recorded from the vibe-node ledger oracle in
+  ``tests/haskell/rational_vectors.json``
+
 - Merged the upstream releases 6.2.0, 6.2.0.post1, 6.2.0.post2, 6.2.1 and 6.3.0 (their entries
   follow the fork entries below). This picks up two security fixes:
 

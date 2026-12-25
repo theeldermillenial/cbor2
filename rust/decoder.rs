@@ -166,6 +166,84 @@ struct StackFrame<'py> {
     accepts_break: bool,
     // Depth of the deepest value delivered to this frame so far
     max_child_depth: usize,
+    // Where this frame sits in a semantic tag 30 (rational) read by the built-in decoder
+    rational: RationalPart,
+}
+
+/// The part of a built-in tag 30 (rational) that the next data item head belongs to.
+///
+/// Cardano's Haskell ledger reads the content of tag 30 with cborg's ``decodeListLenOrIndef`` and
+/// every element with cborg's ``decodeInteger`` (cardano-ledger-binary
+/// ``decodeRationalWithoutTag``, ``Decoding/Decoder.hs:518-526``; ``Plain.decodeRationalWithTag``,
+/// ``Plain.hs:159-168``). Both look at the encoded head, not at a decoded value: cborg 0.2.10.0
+/// ``tryConsumeInteger`` (``Codec/CBOR/Read.hs:1758-1849``) takes an integer head (0x00-0x1b,
+/// 0x20-0x3b) or a bignum whose tag head is the single byte 0xc2 or 0xc3, and then
+/// ``readBigUInt`` / ``readBigNInt`` (``Read.hs:2666-2700``) read the payload with
+/// ``tryConsumeBytes`` (``Read.hs:1852-1883``), which takes only a definite-length byte string
+/// head (0x40-0x5b, any length width). Everything else fails with "expected integer": a tag 2 or
+/// 3 written with a longer head (0xd8 0x02, ...), a bignum around indefinite-length bytes or a
+/// non-byte string, and any other tag around an element, the self-describe tag 55799 included.
+/// cbor2 resolves such tags while decoding, before the rational decoder sees the value, so the
+/// heads are checked here, as they are read. cborg also reads the length of the array and of a
+/// bignum's byte string as an Int and fails at once when it does not fit (see
+/// [`RationalPart::length_text`]). Outside tag 30 nothing changes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RationalPart {
+    /// Not inside a built-in tag 30, or below one of its elements
+    None,
+    /// The frame of tag 30 itself: the next head is its content
+    Content,
+    /// The array of tag 30: the next heads are its elements
+    Elements,
+    /// A bignum element (tag 2 or 3): the next head is its payload
+    BignumPayload,
+}
+
+impl RationalPart {
+    /// The part a new frame takes, pushed while ``self`` is the part of the frame below it.
+    fn child(self, typename: &DisplayName) -> Self {
+        match self {
+            // The built-in decoder only; a tag 30 entry in semantic_decoders is the caller's
+            _ if matches!(typename, DisplayName::String("rational")) => RationalPart::Content,
+            RationalPart::Content => RationalPart::Elements,
+            RationalPart::Elements => RationalPart::BignumPayload,
+            RationalPart::None | RationalPart::BignumPayload => RationalPart::None,
+        }
+    }
+
+    /// Haskell's error text for a length, in a head accepted here, that does not fit an Int.
+    fn length_text(self, major_type: u8) -> Option<&'static str> {
+        match (self, major_type) {
+            (RationalPart::Content, 4) => Some("expected list len or indef"),
+            (RationalPart::BignumPayload, 2) => Some("expected integer"),
+            _ => None,
+        }
+    }
+
+    /// Haskell's error text for a head that its decoder refuses here, if it does.
+    fn refuse(self, major_type: u8, subtype: u8, accepts_break: bool) -> Option<&'static str> {
+        let accepted = match self {
+            RationalPart::None => return None,
+            // decodeListLenOrIndef: 0x80-0x9b and 0x9f
+            RationalPart::Content => major_type == 4 && (subtype <= 27 || subtype == 31),
+            // decodeInteger: 0x00-0x1b, 0x20-0x3b, 0xc2 and 0xc3, or the break code that
+            // ends an indefinite-length array
+            RationalPart::Elements => {
+                (major_type <= 1 && subtype <= 27)
+                    || (major_type == 6 && (subtype == 2 || subtype == 3))
+                    || (major_type == 7 && subtype == 31 && accepts_break)
+            }
+            // tryConsumeBytes: 0x40-0x5b
+            RationalPart::BignumPayload => major_type == 2 && subtype <= 27,
+        };
+        if accepted {
+            None
+        } else if self == RationalPart::Content {
+            Some("expected list len or indef")
+        } else {
+            Some("expected integer")
+        }
+    }
 }
 
 /// Decorates a function to be a two-stage decoder.
@@ -396,6 +474,11 @@ pub struct CBORDecoder {
     position: usize,
     // Offset of the initial byte of the most recently read head
     head_offset: usize,
+    // Haskell's text for a length that cborg cannot read as an Int, set by decode() while it
+    // reads the array head of a built-in tag 30 or the byte string head of one of its bignums
+    rational_length_text: Option<&'static str>,
+    // Set when decode_length refused such a length, so decode() reports it unwrapped
+    rational_length_refused: bool,
 }
 
 impl CBORDecoder {
@@ -459,6 +542,8 @@ impl CBORDecoder {
             fp_is_seekable: false,
             position: 0,
             head_offset: 0,
+            rational_length_text: None,
+            rational_length_refused: false,
         };
         if let Some(fp) = fp {
             this.set_fp(fp)?
@@ -617,6 +702,7 @@ impl CBORDecoder {
     /// :param subtype:
     /// :return: the length of the item, or :data:`None` to indicate an indefinite-length item
     fn decode_length(&mut self, py: Python<'_>, subtype: u8) -> PyResult<Option<u64>> {
+        let rational_text = self.rational_length_text.take();
         let length = match subtype {
             ..24 => Some(subtype as u64),
             24 => Some(self.read_exact::<1>(py)?[0] as u64),
@@ -640,6 +726,18 @@ impl CBORDecoder {
                 )));
             }
         };
+        // cborg reads the length of a list (tryConsumeListLenOrIndef) and of a bignum's byte
+        // string (readBytes64) as an Int and fails when it does not fit, before it reads any
+        // content (Codec/CBOR/Read.hs, 0x9b and 0x5b; cardano-node is a 64-bit build)
+        if let Some(text) = rational_text
+            && let Some(value) = length
+            && value > i64::MAX as u64
+        {
+            self.rational_length_refused = true;
+            return Err(CBORDecodeError::new_err(format!(
+                "error decoding rational: {text}"
+            )));
+        }
         if !self.allow_non_preferred
             && let Some(value) = length
             && !argument_is_preferred(subtype, value)
@@ -1593,6 +1691,11 @@ impl CBORDecoder {
         // does. The error texts are Haskell's, after cbor2's "error decoding rational: ".
         // Fraction(*value) alone took [1, null] for 1 and [1, true] for 1 (Fraction(n, None)
         // is n), ["1/2", null] for 1/2, and a nested rational or a float as an element.
+        // cborg decides on the encoded heads, which this callback no longer sees, so decode()
+        // checks them as it reads them (see RationalPart): the content must be an array head
+        // and every element an integer head or a bignum with the 1-byte tag head 0xc2/0xc3
+        // around a definite-length byte string. The checks below still catch what the caller's
+        // hooks put in their place (an array_hook's sequence, a semantic decoder for tag 2/3).
         let py = value.py();
         let items: Vec<Bound<PyAny>> = if let Ok(tuple) = value.cast::<PyTuple>() {
             tuple.iter().collect()
@@ -2252,7 +2355,19 @@ impl CBORDecoder {
                 }
             } else {
                 let (major_type, subtype) = self.read_major_and_subtype(py)?;
-                match major_type {
+                if let Some(frame) = frames.last() {
+                    if let Some(text) =
+                        frame
+                            .rational
+                            .refuse(major_type, subtype, frame.accepts_break)
+                    {
+                        return Err(CBORDecodeError::new_err(format!(
+                            "error decoding rational: {text}"
+                        )));
+                    }
+                    self.rational_length_text = frame.rational.length_text(major_type);
+                }
+                let result = match major_type {
                     0 => self.decode_uint(py, subtype),
                     1 => self.decode_negint(py, subtype),
                     2 => self.decode_bytestring(py, subtype),
@@ -2277,8 +2392,14 @@ impl CBORDecoder {
                         7 => "special value",
                         _ => unreachable!("invalid major types should have been handled earlier"),
                     };
-                    wrap_exception(py, e, &DisplayName::String(typename))
-                })
+                    if std::mem::take(&mut self.rational_length_refused) {
+                        e
+                    } else {
+                        wrap_exception(py, e, &DisplayName::String(typename))
+                    }
+                });
+                self.rational_length_text = None;
+                result
             };
 
             match result {
@@ -2304,6 +2425,10 @@ impl CBORDecoder {
                         shareable_index = Some(index);
                     }
                     current_immutable = current_immutable || requested_immutable;
+                    let rational = frames
+                        .last()
+                        .map_or(RationalPart::None, |frame| frame.rational)
+                        .child(&typename);
                     add_frame(
                         &mut frames,
                         self.max_depth,
@@ -2315,6 +2440,7 @@ impl CBORDecoder {
                             contains_string_namespace: false,
                             accepts_break,
                             max_child_depth: 0,
+                            rational,
                         },
                     )?;
                 }
@@ -2357,6 +2483,7 @@ impl CBORDecoder {
                             contains_string_namespace: true,
                             accepts_break: false,
                             max_child_depth: 0,
+                            rational: RationalPart::None,
                         },
                     )?;
                     string_namespaces.push(Vec::new());
@@ -2411,6 +2538,7 @@ impl CBORDecoder {
                             contains_string_namespace: false,
                             accepts_break: false,
                             max_child_depth: 0,
+                            rational: RationalPart::None,
                         },
                     )?;
                     shareables.push(None);
