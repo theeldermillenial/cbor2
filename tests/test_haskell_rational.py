@@ -102,9 +102,13 @@ def test_rational_after_refused_forms_elsewhere() -> None:
 )
 def test_lengths_outside_tag_30_unchanged(payload: str) -> None:
     # Only tag 30 refuses a length that cborg cannot read as an Int: elsewhere the decoder
-    # still runs out of input looking for the content
-    with pytest.raises(CBORDecodeEOF):
+    # still runs out of input looking for the content, or on a 32-bit build reports a length
+    # beyond the address space, as before
+    with pytest.raises(CBORDecodeError) as exc:
         loads(bytes.fromhex(payload))
+    assert isinstance(exc.value, CBORDecodeEOF) or "exceeds the system address space" in str(
+        exc.value
+    )
 
 
 @pytest.mark.parametrize(
