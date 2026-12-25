@@ -36,6 +36,11 @@ INDEFINITE_BIGNUM = {
     "[bignum(indefinite bytes) 1, 2]",
     "[1, bignum(indefinite bytes) 2]",
 }
+# The self-describe tag 55799 around an element or the array: cbor2 drops it while
+# decoding (RFC 8949 section 3.4.6), before the rational decoder sees the value, but
+# cborg never skips a tag, so Haskell refuses both. pycardano's fork keeps the tag
+# while it decodes a ledger value and refuses them as Haskell does.
+SELF_DESCRIBE = {"[tag 55799 1, 2]", "tag 55799 [1, 2]"}
 # An element that is a malformed tag cbor2 decodes itself (a bignum around a text
 # string or an integer): cbor2's bignum decoder fails first, with its own text.
 INNER_TAG_TEXT = {"[bignum(text), 2]", "[bignum(uint), 2]"}
@@ -48,7 +53,11 @@ def _params(rows):
             id=v["name"],
             marks=[pytest.mark.xfail(strict=True, reason="indefinite bignum bytes")]
             if v["name"] in INDEFINITE_BIGNUM
-            else [],
+            else (
+                [pytest.mark.xfail(strict=True, reason="self-describe tag dropped")]
+                if v["name"] in SELF_DESCRIBE
+                else []
+            ),
         )
         for v in rows
     ]
@@ -56,7 +65,7 @@ def _params(rows):
 
 def test_vectors_recorded() -> None:
     names = {v["name"] for v in VECTORS}
-    assert INDEFINITE_BIGNUM | INNER_TAG_TEXT <= names
+    assert INDEFINITE_BIGNUM | INNER_TAG_TEXT | SELF_DESCRIBE <= names
     assert len(VECTORS) == len(names)
 
 
@@ -78,7 +87,8 @@ def test_verdict_and_value_match_haskell(vector) -> None:
     [
         v
         for v in VECTORS
-        if not v["haskell_ok"] and v["name"] not in INDEFINITE_BIGNUM | INNER_TAG_TEXT
+        if not v["haskell_ok"]
+        and v["name"] not in INDEFINITE_BIGNUM | INNER_TAG_TEXT | SELF_DESCRIBE
     ],
     ids=lambda v: v["name"],
 )

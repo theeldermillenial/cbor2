@@ -16,10 +16,11 @@ This library adheres to `Semantic Versioning 2.0 <http://semver.org/>`_.
   ``error decoding rational:``: ``expected list len or indef``, ``expected integer``,
   ``Size mismatch when decoding Rational.\nExpected 2, but found N.`` and
   ``Denominator cannot be zero``. A negative denominator is still accepted and moves the sign to
-  the numerator, as Haskell's ``n % d`` does. Two limits remain, both documented in
+  the numerator, as Haskell's ``n % d`` does. Three limits remain, all documented in
   ``tests/test_haskell_rational.py``: a bignum element whose bytes are indefinite-length is
-  accepted (cbor2 hands the decoder the integer, not its encoding), and an element that is a
-  malformed tag fails with that tag's own error text. The Haskell verdicts are recorded from the
+  accepted (cbor2 hands the decoder the integer, not its encoding), the self-describe tag 55799
+  around an element or the array is accepted (cbor2 drops it while decoding; Haskell refuses
+  it), and an element that is a malformed tag fails with that tag's own error text. The Haskell verdicts are recorded from the
   vibe-node ledger oracle in ``tests/haskell/rational_vectors.json``
 
 **6.1.5.post5** (fork release: 6.1.5.post4 plus token reading, strict decoding options,

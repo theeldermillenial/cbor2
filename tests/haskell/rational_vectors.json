@@ -459,6 +459,18 @@
    "haskell_error": "expected integer"
   },
   {
+   "name": "[tag 55799 1, 2]",
+   "cbor": "d81e82d9d9f70102",
+   "haskell_ok": false,
+   "haskell_error": "expected integer"
+  },
+  {
+   "name": "tag 55799 [1, 2]",
+   "cbor": "d81ed9d9f7820102",
+   "haskell_ok": false,
+   "haskell_error": "expected list len or indef"
+  },
+  {
    "name": "uint 1",
    "cbor": "d81e01",
    "haskell_ok": false,

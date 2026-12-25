@@ -162,6 +162,8 @@ def contents() -> dict:
         "[1, tag 1 epoch]": arr(u(1), tag(1, u(2))),
         "[tag 99 1, 2]": arr(tag(99, u(1)), u(2)),
         "[tag 258 [], 2]": arr(tag(258, arr()), u(2)),
+        "[tag 55799 1, 2]": arr(tag(55799, u(1)), u(2)),
+        "tag 55799 [1, 2]": tag(55799, arr(u(1), u(2))),
         "uint 1": u(1),
         "null": NULL,
         "bytes": bs(b"\x01\x02"),
