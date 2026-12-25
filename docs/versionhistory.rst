@@ -21,7 +21,13 @@ This library adheres to `Semantic Versioning 2.0 <http://semver.org/>`_.
   accepted (cbor2 hands the decoder the integer, not its encoding), the self-describe tag 55799
   around an element or the array is accepted (cbor2 drops it while decoding; Haskell refuses
   it), and an element that is a malformed tag fails with that tag's own error text. The Haskell verdicts are recorded from the
-  vibe-node ledger oracle in ``tests/haskell/rational_vectors.json``
+  vibe-node ledger oracle in ``tests/haskell/rational_vectors.json``.
+  This is Cardano behaviour, kept on purpose on this fork's ``cardano`` branch. It departs from
+  the tag 30 registration (https://peteroupc.github.io/CBOR/rational.html) in two ways: the
+  registration requires an unsigned denominator, while this decoder accepts a negative one as
+  Haskell does, and the error texts are the Haskell ledger's rather than generic ones. Everything
+  else it now refuses (a length other than 2, a non-integer element, a zero denominator) the
+  registration also forbids.
 
 **6.1.5.post5** (fork release: 6.1.5.post4 plus token reading, strict decoding options,
 pre-encoded data and an iterative encoder)
