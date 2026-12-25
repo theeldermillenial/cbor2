@@ -15,12 +15,15 @@ use crate::utils::{PyImportable, create_exc_from, raise_exc_from};
 use half::f16;
 use pyo3::exceptions::{PyException, PyLookupError, PyTypeError, PyValueError};
 use pyo3::prelude::*;
+#[cfg(Py_3_15)]
+use pyo3::types::PyFrozenDict;
 use pyo3::types::{
     PyBool, PyByteArray, PyBytes, PyCFunction, PyComplex, PyDict, PyFrozenSet, PyInt, PyList,
     PyListMethods, PyMapping, PySequence, PySet, PyString, PyTuple,
 };
 use pyo3::{IntoPyObjectExt, Py, PyAny, PyErrArguments, intern, pyclass};
 use std::fmt::{Display, Formatter};
+use std::io::Write;
 use std::mem::{replace, take};
 
 const IMMUTABLE_ATTR: &str = "_cbor2_immutable";
@@ -40,8 +43,6 @@ static IPNETWORK_FUNC: PyImportable = PyImportable::new("ipaddress", "ip_network
 static IPINTERFACE_FUNC: PyImportable = PyImportable::new("ipaddress", "ip_interface");
 static RE_COMPILE: PyImportable = PyImportable::new("re", "compile");
 static UTC: PyImportable = PyImportable::new("datetime", "timezone.utc");
-#[cfg(Py_3_15)]
-static FROZEN_DICT: PyImportable = PyImportable::new("builtins", "frozendict");
 
 enum DecoderResult<'a> {
     BeginFrame(
@@ -230,6 +231,51 @@ fn require_tuple<'py>(value: Bound<'py, PyAny>, length: usize) -> PyResult<Bound
     Ok(array)
 }
 
+fn require_array(value: Bound<'_, PyAny>) -> PyResult<Bound<'_, PyTuple>> {
+    let value_type = value.get_type();
+    value.cast_into().map_err(|_| {
+        CBORDecodeError::new_err(format!("input value must be an array, not {value_type}"))
+    })
+}
+
+// Semantic tag 258 encloses an array (#352). The array arrives as a tuple, or as whatever an
+// array_hook made of it: any sequence other than a string is accepted, as tag 30 does, so an
+// array_hook that marks indefinite-length arrays keeps working on sets. Text, bytes and maps are
+// refused with require_array's error.
+fn set_members(value: Bound<'_, PyAny>) -> PyResult<Bound<'_, PyTuple>> {
+    if value.is_exact_instance_of::<PyTuple>()
+        || value.is_instance_of::<PyString>()
+        || value.is_instance_of::<PyBytes>()
+        || value.is_instance_of::<PyByteArray>()
+        || value.cast::<PySequence>().is_err()
+    {
+        return require_array(value);
+    }
+    let elements = value.try_iter()?.collect::<PyResult<Vec<_>>>()?;
+    PyTuple::new(value.py(), elements)
+}
+
+fn check_hashable_type(value: &Bound<'_, PyAny>, description: &str) -> PyResult<()> {
+    // Only str and bytes have randomized hashes, so any other type (including subclasses with a
+    // custom __hash__) could be used to force hash collisions
+    if value.is_exact_instance_of::<PyString>() || value.is_exact_instance_of::<PyBytes>() {
+        Ok(())
+    } else {
+        Err(CBORDecodeError::new_err(format!(
+            "{description} must be a text string or byte string, not {}",
+            value.get_type().name()?
+        )))
+    }
+}
+
+fn require_integer<'py>(value: Bound<'py, PyAny>, name: &str) -> PyResult<Bound<'py, PyInt>> {
+    // Exact check, since bool is a subclass of int
+    let value_type = value.get_type();
+    value.cast_into_exact().map_err(|_| {
+        CBORDecodeError::new_err(format!("{name} must be an integer, not {value_type}"))
+    })
+}
+
 fn require_bignum_bytes(value: Bound<'_, PyAny>) -> PyResult<Bound<'_, PyBytes>> {
     // Tags 2 and 3 enclose a byte string (RFC 8949 section 3.4.3). int.from_bytes() also
     // accepts any iterable of ints, so without this guard a tag 2/3 wrapping an array (or a map,
@@ -309,6 +355,10 @@ fn require_bignum_bytes(value: Bound<'_, PyAny>) -> PyResult<Bound<'_, PyBytes>>
 ///     (an integer, length, tag number or simple value) is not encoded in the fewest possible
 ///     bytes, or a float that could have been encoded in fewer bytes without changing its value
 ///     (the preferred serialization of RFC 8949 section 4.1)
+/// :param strict_hashable_types:
+///     if :data:`True`, raise a :exc:`CBORDecodeError` when a map key or a set element is
+///     anything other than a text string or a byte string (this prevents attackers from crafting
+///     maps or sets with colliding hashes as a denial-of-service attack)
 ///
 /// .. _CBOR: https://cbor.io/
 #[pyclass(module = "cbor2")]
@@ -334,6 +384,8 @@ pub struct CBORDecoder {
     duplicate_set_elements: bool,
     #[pyo3(get)]
     allow_non_preferred: bool,
+    #[pyo3(get)]
+    strict_hashable_types: bool,
 
     read_method: Option<Py<PyAny>>,
     buffer: Option<Py<PyBytes>>,
@@ -374,6 +426,7 @@ impl CBORDecoder {
         allow_duplicate_keys: bool,
         duplicate_keys: Option<&Bound<'_, PyAny>>,
         allow_non_preferred: bool,
+        strict_hashable_types: bool,
     ) -> PyResult<Self> {
         let policy = DuplicateKeys::parse(duplicate_keys, allow_duplicate_keys)?;
         let available_bytes = if let Some(buffer) = buffer.as_ref() {
@@ -397,6 +450,7 @@ impl CBORDecoder {
             duplicate_keys: policy,
             duplicate_set_elements: duplicate_keys.is_some(),
             allow_non_preferred,
+            strict_hashable_types,
             semantic_decoders: semantic_decoders.map(|d| d.clone().unbind()),
             read_method: None,
             buffer: buffer.map(Bound::unbind),
@@ -966,11 +1020,7 @@ impl CBORDecoder {
             py: Python<'py>,
             items: Vec<(Bound<'py, PyAny>, Bound<'py, PyAny>)>,
         ) -> PyResult<Bound<'py, PyAny>> {
-            FROZEN_DICT
-                .get(py)?
-                .call1((items,))?
-                .cast_into()
-                .map_err(|e| PyErr::from(e))
+            PyFrozenDict::new(py, items).map(|dict| dict.into_any())
         }
         #[cfg(not(Py_3_15))]
         fn create_frozen_dict<'py>(
@@ -1012,6 +1062,7 @@ impl CBORDecoder {
 
         let object_hook = self.object_hook.as_ref().map(|hook| hook.clone_ref(py));
         let policy = self.duplicate_keys.clone_ref(py);
+        let strict_hashable_types = self.strict_hashable_types;
         let length_or_none = self.decode_length_as_usize(py, subtype)?;
         let indefinite_map_hook = if length_or_none.is_none() {
             self.indefinite_map_hook
@@ -1087,6 +1138,9 @@ impl CBORDecoder {
                         }
                         Ok(ContinueFrame(true))
                     } else {
+                        if strict_hashable_types {
+                            check_hashable_type(&item, "map key")?;
+                        }
                         key = Some(item);
                         Ok(ContinueFrame(false))
                     }
@@ -1112,6 +1166,9 @@ impl CBORDecoder {
                         add_item(&mut items, key, item)?;
                         Ok(ContinueFrame(true))
                     } else {
+                        if strict_hashable_types {
+                            check_hashable_type(&item, "map key")?;
+                        }
                         key = Some(item);
                         Ok(ContinueFrame(false))
                     }
@@ -1164,6 +1221,9 @@ impl CBORDecoder {
                         }
                         Ok(ContinueFrame(true))
                     } else {
+                        if strict_hashable_types {
+                            check_hashable_type(&item, "map key")?;
+                        }
                         key = Some(item);
                         Ok(ContinueFrame(false))
                     }
@@ -1189,6 +1249,9 @@ impl CBORDecoder {
                         add_item(&dict, key, item)?;
                         Ok(ContinueFrame(true))
                     } else {
+                        if strict_hashable_types {
+                            check_hashable_type(&item, "map key")?;
+                        }
                         key = Some(item);
                         Ok(ContinueFrame(false))
                     }
@@ -1415,9 +1478,11 @@ impl CBORDecoder {
             // Convert Z to +00:00
             let mut temp_str = datetime_str.to_string().replacen("Z", "+00:00", 1);
 
-            // Pad any microseconds part with zeros
+            // Pad any microseconds part with zeros. Only ASCII digits may make up the fractional
+            // seconds; char::is_numeric() also matches multi-byte Unicode numerics, which would
+            // let the truncation below cut the part at a byte index inside a character.
             if let Some((first, second)) = temp_str.split_once('.')
-                && let Some(index) = second.find(|c: char| !c.is_numeric())
+                && let Some(index) = second.find(|c: char| !c.is_ascii_digit())
             {
                 let (mut micros, tz_part) = second.split_at(index);
                 // Cut off excess zeroes from the start of the microseconds part
@@ -1479,14 +1544,15 @@ impl CBORDecoder {
         let tuple = require_tuple(value, 2)?;
         let decimal_class = DECIMAL_TYPE.get(py)?;
         {
-            let exp = tuple.get_item(0)?;
+            let exp = require_integer(tuple.get_item(0)?, "exponent")?;
+            let mantissa = require_integer(tuple.get_item(1)?, "mantissa")?;
             let sig_tuple = decimal_class
-                .call1((tuple.get_item(1)?,))?
+                .call1((mantissa,))?
                 .call_method0(intern!(py, "as_tuple"))?
                 .cast_into::<PyTuple>()?;
             let sign = sig_tuple.get_item(0)?;
             let digits = sig_tuple.get_item(1)?;
-            let args_tuple = PyTuple::new(py, [sign, digits, exp])?;
+            let args_tuple = PyTuple::new(py, [sign, digits, exp.into_any()])?;
             decimal_class.call1((args_tuple,)).map(CompleteFrame)
         }
     }
@@ -1497,8 +1563,8 @@ impl CBORDecoder {
         let tuple = require_tuple(value, 2)?;
         let decimal_class = DECIMAL_TYPE.get(py)?;
         {
-            let exp = decimal_class.call1((tuple.get_item(0)?,))?;
-            let sig = decimal_class.call1((tuple.get_item(1)?,))?;
+            let exp = decimal_class.call1((require_integer(tuple.get_item(0)?, "exponent")?,))?;
+            let sig = decimal_class.call1((require_integer(tuple.get_item(1)?, "mantissa")?,))?;
             let exp = PyInt::new(py, 2).pow(exp, py.None())?;
             sig.mul(exp).map(CompleteFrame)
         }
@@ -1811,13 +1877,19 @@ impl CBORDecoder {
         } else {
             None
         };
+        let strict_hashable_types = self.strict_hashable_types;
         let callback = move |item: Bound<'py, PyAny>, _immutable: bool| {
+            let members = set_members(item)?;
+            if strict_hashable_types {
+                for element in members.iter() {
+                    check_hashable_type(&element, "set element")?;
+                }
+            }
             // With a duplicate key policy, collect the elements into a dict first (each element
             // mapped to itself) so the policy decides which of two equal elements is kept
-            let item = if let Some(policy) = policy.as_ref() {
+            let members = if let Some(policy) = policy.as_ref() {
                 let elements = PyDict::new(py);
-                for element in item.try_iter()? {
-                    let element = element?;
+                for element in members.iter() {
                     let Some(previous) = elements.get_item(&element)? else {
                         elements.set_item(&element, &element)?;
                         continue;
@@ -1839,16 +1911,15 @@ impl CBORDecoder {
                     elements.del_item(&element)?;
                     elements.set_item(&kept, &kept)?;
                 }
-                PyTuple::new(py, elements.keys())?.into_any()
+                PyTuple::new(py, elements.keys())?
             } else {
-                item
+                members
             };
             let container: Bound<'py, PyAny> = if let Some(set) = set_or_none.take() {
-                set.call_method1(intern!(py, "update"), (item,))?;
+                set.call_method1(intern!(py, "update"), (&members,))?;
                 set.into_any()
             } else {
-                let tuple = item.cast_into::<PyTuple>()?;
-                PyFrozenSet::new(py, tuple)?.into_any()
+                PyFrozenSet::new(py, members)?.into_any()
             };
             Ok(CompleteFrame(container))
         };
@@ -1881,6 +1952,7 @@ impl CBORDecoder {
         allow_duplicate_keys = true,
         duplicate_keys = None,
         allow_non_preferred = true,
+        strict_hashable_types = false,
     ))]
     pub fn new(
         py: Python<'_>,
@@ -1898,6 +1970,7 @@ impl CBORDecoder {
         allow_duplicate_keys: bool,
         duplicate_keys: Option<&Bound<'_, PyAny>>,
         allow_non_preferred: bool,
+        strict_hashable_types: bool,
     ) -> PyResult<Self> {
         Self::new_internal(
             py,
@@ -1916,6 +1989,7 @@ impl CBORDecoder {
             allow_duplicate_keys,
             duplicate_keys,
             allow_non_preferred,
+            strict_hashable_types,
         )
     }
 

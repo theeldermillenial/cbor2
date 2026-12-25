@@ -3,8 +3,8 @@ use crate::types::{
 };
 use crate::utils::PyImportable;
 use bigdecimal::BigDecimal;
+use bigdecimal::num_bigint::BigInt;
 use half::f16;
-use num_bigint::BigInt;
 use pyo3::exceptions::{PyLookupError, PyRuntimeError, PyTypeError, PyValueError};
 use pyo3::ffi;
 use pyo3::prelude::*;
@@ -23,7 +23,6 @@ type EncoderFn = fn(&Bound<CBOREncoder>, &Bound<PyAny>) -> PyResult<()>;
 type EncoderLookupVec = Vec<(Py<PyType>, EncoderFn)>;
 
 static DATETIME_COMBINE_FUNC: PyImportable = PyImportable::new("datetime", "datetime.combine");
-static ID_FUNC: PyImportable = PyImportable::new("builtins", "id");
 static TZINFO_TYPE: PyImportable = PyImportable::new("datetime", "tzinfo");
 static SORTED_FUNC: PyImportable = PyImportable::new("builtins", "sorted");
 static ZERO_TIME: PyOnceLock<Py<PyAny>> = PyOnceLock::new();
@@ -46,6 +45,10 @@ struct ContainerClose {
 struct TagClose {
     old_string_referencing: bool,
     outer_references: Option<OuterReferences>,
+    /// The ``id()`` of a :class:`CBORTag` registered for cycle detection when value sharing is
+    /// off, unregistered again once its content is done (``None`` for tags the encoder writes
+    /// itself, such as 258 around a set)
+    unshare_id: Option<usize>,
 }
 
 /// One open container or tag on the encoder's explicit stack.
@@ -360,7 +363,7 @@ impl CBOREncoder {
     fn begin_shared(slf: &Bound<'_, Self>, obj: &Bound<'_, PyAny>) -> PyResult<Shared> {
         let py = slf.py();
         let value_sharing = slf.borrow().value_sharing;
-        let value_id = ID_FUNC.get(py)?.call1((obj,))?.extract::<usize>()?;
+        let value_id = obj.as_ptr() as usize;
 
         let mut this = slf.borrow_mut();
         match this.shared_containers.get(&value_id) {
@@ -438,11 +441,11 @@ impl CBOREncoder {
         result
     }
 
-    fn write_internal(&mut self, py: Python<'_>, mut data: Vec<u8>) -> PyResult<()> {
+    fn write_internal(&mut self, py: Python<'_>, data: &[u8]) -> PyResult<()> {
         if data.len() > MAX_BUFFER_SIZE {
             self.flush(py)?;
         }
-        self.buffer.append(&mut data);
+        self.buffer.extend_from_slice(data);
         self.maybe_flush(py)
     }
 
@@ -680,11 +683,22 @@ impl CBOREncoder {
                 let tag = tag.borrow();
                 (tag.tag, tag.value.bind(py).clone())
             };
-            Self::open_semantic(slf, tag, &value, stack)
+            // A CBORTag is registered like an array or map (upstream 6.3.0, GHSA-ffh5-vwcq-7ccw),
+            // so a self-referential tag, which the decoder builds from tags 28 and 29, is written
+            // as a shared reference with value sharing on and raises "cyclic data structure
+            // detected" with it off, instead of being unrolled until max_depth is reached.
+            // The depth is checked first so that nothing is written for a tag that is too deep.
+            slf.borrow().check_depth()?;
+            match Self::begin_shared(slf, obj)? {
+                Shared::Referenced => Ok(()),
+                Shared::Body(unshare_id) => {
+                    Self::open_semantic(slf, tag, &value, stack, unshare_id)
+                }
+            }
         } else if let Ok(pre_encoded) = obj.cast::<CBORPreEncoded>() {
             // Splice the pre-encoded data item into the output verbatim
-            let data = pre_encoded.get().data.bind(py).as_bytes().to_vec();
-            slf.borrow_mut().write_internal(py, data)
+            let data = pre_encoded.get().data.bind(py);
+            slf.borrow_mut().write_internal(py, data.as_bytes())
         } else {
             Self::encode_other(slf, obj)
         }
@@ -856,19 +870,27 @@ impl CBOREncoder {
         } else {
             PyTuple::new(py, obj.cast::<PyFrozenSet>()?)?.into_any()
         };
-        Self::open_semantic(slf, 258, &content, stack)
+        Self::open_semantic(slf, 258, &content, stack, None)
     }
 
     /// Write the head of a semantic tag and push its content onto the stack.
+    ///
+    /// ``unshare_id`` is the cycle-detection registration of the :class:`CBORTag` being opened,
+    /// if any; it is undone when the tag is closed, or here if the tag cannot be opened.
     fn open_semantic<'py>(
         slf: &Bound<'py, Self>,
         tag: u64,
         value: &Bound<'py, PyAny>,
         stack: &mut Vec<Frame<'py>>,
+        unshare_id: Option<usize>,
     ) -> PyResult<()> {
         let close = {
             let mut this = slf.borrow_mut();
-            this.check_depth()?;
+            if let Err(e) = this.check_depth() {
+                drop(this);
+                Self::unshare(slf, unshare_id);
+                return Err(e);
+            }
             this.nesting_depth += 1;
             let old_string_referencing = this.string_referencing;
             // A nested stringref-namespace (tag 256) starts its own index space, so the outer
@@ -887,6 +909,7 @@ impl CBOREncoder {
             TagClose {
                 old_string_referencing,
                 outer_references,
+                unshare_id,
             }
         };
         if let Err(e) = slf.borrow_mut().encode_length(slf.py(), 6, Some(tag)) {
@@ -904,6 +927,7 @@ impl CBOREncoder {
     }
 
     fn restore_semantic(slf: &Bound<'_, Self>, close: TagClose) {
+        Self::unshare(slf, close.unshare_id);
         let mut this = slf.borrow_mut();
         this.nesting_depth -= 1;
         this.string_referencing = close.old_string_referencing;
@@ -1185,7 +1209,7 @@ impl CBOREncoder {
             write.bind(py).call1((&buf,))?.extract()
         } else {
             let buf_len = buf.len();
-            self.write_internal(py, buf)?;
+            self.write_internal(py, &buf)?;
             Ok(buf_len)
         }
     }
@@ -1222,12 +1246,28 @@ impl CBOREncoder {
         let mut buffer: Vec<u8> = Vec::new();
         swap(&mut this.write_method, &mut write_method);
         swap(&mut this.buffer, &mut buffer);
+        // The nested encoding must start a new string namespace
+        let old_string_namespacing = this.string_namespacing;
+        let outer_references = if this.string_referencing {
+            this.string_namespacing = true;
+            Some((
+                take(&mut this.string_references),
+                take(&mut this.bytes_references),
+            ))
+        } else {
+            None
+        };
         drop(this);
 
         let result = Self::encode(slf, obj);
 
         this = slf.borrow_mut();
         this.flush(py)?;
+        this.string_namespacing = old_string_namespacing;
+        if let Some((strings, bytes)) = outer_references {
+            this.string_references = strings;
+            this.bytes_references = bytes;
+        }
         swap(&mut this.write_method, &mut write_method);
         swap(&mut this.buffer, &mut buffer);
         result.map(|_| buffer)
@@ -1274,19 +1314,19 @@ impl CBOREncoder {
                 ..24 => self.write_byte(py, major_tag | len as u8),
                 24..256 => {
                     self.write_byte(py, major_tag | 24)?;
-                    self.write_internal(py, (len as u8).to_be_bytes().to_vec())
+                    self.write_internal(py, &(len as u8).to_be_bytes())
                 }
                 256..65536 => {
                     self.write_byte(py, major_tag | 25)?;
-                    self.write_internal(py, (len as u16).to_be_bytes().to_vec())
+                    self.write_internal(py, &(len as u16).to_be_bytes())
                 }
                 65536..=4294967295 => {
                     self.write_byte(py, major_tag | 26)?;
-                    self.write_internal(py, (len as u32).to_be_bytes().to_vec())
+                    self.write_internal(py, &(len as u32).to_be_bytes())
                 }
                 _ => {
                     self.write_byte(py, major_tag | 27)?;
-                    self.write_internal(py, len.to_be_bytes().to_vec())
+                    self.write_internal(py, &len.to_be_bytes())
                 }
             },
             None => {
@@ -1309,7 +1349,7 @@ impl CBOREncoder {
         let mut this = slf.borrow_mut();
         let encoded = obj.to_str()?.as_bytes();
         this.encode_length(py, 3, Some(encoded.len() as u64))?;
-        this.write_internal(py, encoded.to_vec())
+        this.write_internal(py, encoded)
     }
 
     fn encode_bytes(slf: &Bound<'_, Self>, obj: &Bound<'_, PyBytes>) -> PyResult<()> {
@@ -1325,7 +1365,7 @@ impl CBOREncoder {
         let mut this = slf.borrow_mut();
         let bytes = obj.as_bytes();
         this.encode_length(py, 2, Some(bytes.len() as u64))?;
-        this.write_internal(py, bytes.to_vec())
+        this.write_internal(py, bytes)
     }
 
     fn encode_bytearray(slf: &Bound<'_, Self>, obj: &Bound<'_, PyByteArray>) -> PyResult<()> {
@@ -1341,7 +1381,7 @@ impl CBOREncoder {
 
         let mut this = slf.borrow_mut();
         this.encode_length(py, 2, Some(bytes.len() as u64))?;
-        this.write_internal(py, bytes)
+        this.write_internal(py, &bytes)
     }
 
     fn encode_array<'py>(slf: &Bound<'py, Self>, obj: &Bound<'py, PyAny>) -> PyResult<()> {
@@ -1371,7 +1411,12 @@ impl CBOREncoder {
 
     fn encode_int(slf: &Bound<'_, Self>, obj: &Bound<'_, PyInt>) -> PyResult<()> {
         let py = slf.py();
-        if obj.ge(18446744073709551616_i128)? {
+        if let Ok(value) = obj.extract::<u64>() {
+            slf.borrow_mut().encode_length(py, 0, Some(value))
+        } else if let Ok(value) = obj.extract::<i64>() {
+            // Negative integers within 64-bit range; encodes -value - 1
+            slf.borrow_mut().encode_length(py, 1, Some((!value) as u64))
+        } else if obj.ge(18446744073709551616_i128)? {
             let (_, payload) = obj.extract::<BigInt>()?.to_bytes_be();
             let py_payload = PyBytes::new(py, &payload);
             Self::encode_semantic(slf, 2, py_payload.as_any())
@@ -1442,7 +1487,9 @@ impl CBOREncoder {
                 return Self::finish_encode(slf, result);
             }
         }
-        Self::run(slf, |stack| Self::open_semantic(slf, tag, value, stack))
+        Self::run(slf, |stack| {
+            Self::open_semantic(slf, tag, value, stack, None)
+        })
     }
 
     fn encode_set<'py>(slf: &Bound<'py, Self>, obj: &Bound<'py, PySet>) -> PyResult<()> {
@@ -1572,12 +1619,12 @@ impl CBOREncoder {
     fn encode_decimal(slf: &Bound<'_, Self>, obj: &Bound<'_, PyAny>) -> PyResult<()> {
         if obj.call_method0("is_nan")?.is_truthy()? {
             slf.borrow_mut()
-                .write_internal(slf.py(), vec![0xf9, 0x7e, 0x00])
+                .write_internal(slf.py(), &[0xf9, 0x7e, 0x00])
         } else if obj.call_method0("is_infinite")?.is_truthy()? {
             let signed = obj.call_method0("is_signed")?.is_truthy()?;
             let middle = if signed { 0xfc } else { 0x7c };
             slf.borrow_mut()
-                .write_internal(slf.py(), vec![0xf9, middle, 0x00])
+                .write_internal(slf.py(), &[0xf9, middle, 0x00])
         } else {
             let py = slf.py();
             let decimal: BigDecimal = obj.extract()?;
@@ -1668,7 +1715,7 @@ impl CBOREncoder {
         if value < 24 {
             slf.borrow_mut().write_byte(py, 0xe0 | value)
         } else {
-            slf.borrow_mut().write_internal(py, vec![0xf8, value])
+            slf.borrow_mut().write_internal(py, &[0xf8, value])
         }
     }
 
@@ -1676,11 +1723,10 @@ impl CBOREncoder {
         let py = slf.py();
         let value = obj.extract::<f64>()?;
         if value.is_nan() {
-            slf.borrow_mut().write_internal(py, vec![0xf9, 0x7e, 0x00])
+            slf.borrow_mut().write_internal(py, &[0xf9, 0x7e, 0x00])
         } else if value.is_infinite() {
             let middle = if value.is_sign_positive() { 0x7c } else { 0xfc };
-            slf.borrow_mut()
-                .write_internal(py, vec![0xf9, middle, 0x00])
+            slf.borrow_mut().write_internal(py, &[0xf9, middle, 0x00])
         } else {
             if slf.borrow().canonical {
                 // Find the shortest form that did not lose precision with the cast
@@ -1689,18 +1735,15 @@ impl CBOREncoder {
                     let value_16 = f16::from_f32(value_32);
                     return if value_16.to_f32() == value_32 {
                         slf.borrow_mut().write_byte(py, 0xf9)?;
-                        slf.borrow_mut()
-                            .write_internal(py, value_16.to_be_bytes().to_vec())
+                        slf.borrow_mut().write_internal(py, &value_16.to_be_bytes())
                     } else {
                         slf.borrow_mut().write_byte(py, 0xfa)?;
-                        slf.borrow_mut()
-                            .write_internal(py, value_32.to_be_bytes().to_vec())
+                        slf.borrow_mut().write_internal(py, &value_32.to_be_bytes())
                     };
                 }
             }
             slf.borrow_mut().write_byte(py, 0xfb)?;
-            slf.borrow_mut()
-                .write_internal(py, value.to_be_bytes().to_vec())
+            slf.borrow_mut().write_internal(py, &value.to_be_bytes())
         }
     }
 

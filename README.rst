@@ -35,8 +35,10 @@ Features
 * `String references`_ compact encoding with repeated strings replaced with indices
 * Extensible `tagged value handling`_ using ``tag_hook`` and ``object_hook`` on decode and
   ``default`` on encode.
-* Command-line diagnostic tool, converting CBOR file or stream to JSON ``python -m cbor2.tool``
-  (This is a lossy conversion, for diagnostics only)
+* Command-line diagnostic tool (``python -m cbor2.tool`` or just ``cbor2``)
+
+  * Can convert a CBOR file or stream to JSON (lossy conversion, for diagnostics only)
+  * Can convert a JSON to binary CBOR (with ``--format=json``)
 * Thorough test suite (Tested on big- and little-endian architectures)
 
 .. _CBOR tags: https://www.iana.org/assignments/cbor-tags/cbor-tags.xhtml
@@ -61,10 +63,11 @@ If this fails, see the next section.
 Installing this fork's prebuilt wheels
 --------------------------------------
 
-This fork's releases (``6.1.5.postN``) are not on PyPI, where the ``cbor2`` name belongs to
-upstream. Each fork release tag attaches binary wheels (CPython 3.10 to 3.15, including the
-free-threaded builds, for manylinux and musllinux on x86_64 and aarch64, macOS arm64 and Windows
-x64 and arm64), the sdist and a ``SHA256SUMS`` file to its GitHub release. The release's
+This fork's releases (``6.1.5.postN``, then ``6.3.0.postN``) are not on PyPI, where the
+``cbor2`` name belongs to upstream. Each fork release tag attaches binary wheels (CPython 3.10 to
+3.15, including the free-threaded builds, for manylinux and musllinux on x86_64 and aarch64,
+macOS arm64 and Windows x64 and arm64, plus a Pyodide wheel for CPython 3.14), the sdist and a
+``SHA256SUMS`` file to its GitHub release. The release's
 ``expanded_assets`` page is a flat link index that pip and uv can read, so no Rust toolchain is
 needed where a wheel matches.
 
@@ -76,14 +79,14 @@ instead:
 .. code-block:: toml
 
     [project]
-    dependencies = ["cbor2==6.1.5.post5"]
+    dependencies = ["cbor2==6.3.0.post1"]
 
     [tool.uv.sources]
     cbor2 = { index = "cbor2-fork" }
 
     [[tool.uv.index]]
     name = "cbor2-fork"
-    url = "https://github.com/theeldermillenial/cbor2/releases/expanded_assets/6.1.5.post5"
+    url = "https://github.com/theeldermillenial/cbor2/releases/expanded_assets/6.3.0.post1"
     format = "flat"
     explicit = true
 
@@ -92,7 +95,7 @@ pin, pip may choose a newer upstream release from PyPI):
 
 ::
 
-    pip install --find-links https://github.com/theeldermillenial/cbor2/releases/expanded_assets/6.1.5.post5 cbor2==6.1.5.post5
+    pip install --find-links https://github.com/theeldermillenial/cbor2/releases/expanded_assets/6.3.0.post1 cbor2==6.3.0.post1
 
 Build requirements
 ------------------
@@ -148,6 +151,21 @@ CBOR data items concatenated into a sequence can be decoded also::
 Multiple files can also be sent to a single output file::
 
     $ cbor2 -o all_files.json file1.cbor file2.cbor ... fileN.cbor
+
+To encode a JSON document as binary CBOR, select the JSON input format::
+
+    $ cbor2 --format=json -o output.cbor input.json
+    $ echo '{"hello": "world"}' | python -m cbor2.tool --format=json > output.cbor
+
+Each input file (or standard input, ``-``) must contain one complete JSON value,
+which may be an object, array or scalar. Multiple input files produce concatenated
+CBOR items in the given order. Output is raw binary, with no added separators or
+newlines. JSON is read with Python's ``json`` module, then encoded using the normal
+``cbor2.dump`` defaults. Diagnostic strings representing CBOR-specific types are
+encoded as strings; this does not reverse the lossy diagnostic conversion.
+
+The ``--decode``, ``--pretty``, ``--sort-keys``, ``--sequence`` and ``--tag-ignore``
+options apply only to CBOR input and cannot be combined with ``--format=json``.
 
 .. _jq: https://stedolan.github.io/jq/
 

@@ -1,4 +1,5 @@
 import json
+import os
 import platform
 import re
 import subprocess
@@ -353,13 +354,11 @@ def test_date_as_datetime() -> None:
 
 def test_naive_datetime() -> None:
     """Test that naive datetimes are gracefully rejected when no timezone has been set."""
-    with pytest.raises(CBOREncodeError) as exc:
+    with pytest.raises(
+        CBOREncodeError,
+        match=r"naive datetime encountered and no default timezone has been set",
+    ):
         dumps(datetime(2013, 3, 21))
-        exc.match(
-            "naive datetime datetime.datetime(2013, 3, 21) encountered "
-            "and no default timezone has been set"
-        )
-        assert isinstance(exc, ValueError)
 
 
 @pytest.mark.parametrize(
@@ -466,10 +465,8 @@ def test_cyclic_array_nosharing() -> None:
     """Test that serializing a cyclic structure w/o value sharing will blow up gracefully."""
     a: list[list[Any]] = []
     a.append(a)
-    with pytest.raises(CBOREncodeError) as exc:
+    with pytest.raises(CBOREncodeValueError, match=r"cyclic data structure detected"):
         dumps(a)
-        exc.match("cyclic data structure detected but value sharing is disabled")
-        assert isinstance(exc, ValueError)
 
 
 def test_cyclic_map() -> None:
@@ -484,10 +481,72 @@ def test_cyclic_map_nosharing() -> None:
     """Test that serializing a cyclic structure w/o value sharing will fail gracefully."""
     a: dict[int, dict[int, Any]] = {}
     a[0] = a
-    with pytest.raises(CBOREncodeError) as exc:
+    with pytest.raises(CBOREncodeValueError, match=r"cyclic data structure detected"):
         dumps(a)
-        exc.match("cyclic data structure detected but value sharing is disabled")
-        assert isinstance(exc, ValueError)
+
+
+def test_cyclic_tag() -> None:
+    """Test that a self-referential tag (constructible by the decoder via tags 28 and 29) can be
+    re-encoded with value sharing, reproducing the original stream."""
+    expected = unhexlify("d81cd9ff00d81d00")
+    obj = loads(expected)
+    assert dumps(obj, value_sharing=True) == expected
+
+
+def test_cyclic_tag_nosharing() -> None:
+    """Test that encoding a self-referential tag w/o value sharing fails gracefully instead of
+    crashing the interpreter."""
+    obj = loads(unhexlify("d81cd9ff00d81d00"))
+    with pytest.raises(CBOREncodeValueError, match=r"cyclic data structure detected"):
+        dumps(obj)
+
+
+def test_deeply_nested_tags() -> None:
+    """Test that encoding tags nested deeper than the maximum depth raises an error instead of
+    overflowing the C stack (GHSA-ffh5-vwcq-7ccw).
+
+    Upstream 6.3.0 caps nested ``encode()`` calls at 400. This fork encodes tags from an explicit
+    stack instead, so 401 nested tags encode, and the nesting is bounded by ``max_depth``.
+    """
+    obj: Any = None
+    for _ in range(401):
+        obj = CBORTag(6000, obj)
+
+    assert dumps(obj) == unhexlify("d91770" * 401 + "f6")
+    with pytest.raises(
+        CBOREncodeValueError, match=r"maximum container nesting depth \(400\) exceeded"
+    ):
+        dumps(obj, max_depth=400)
+
+
+def test_self_referential_tag_in_containers() -> None:
+    """Test that a self-referential tag nested in an array and a map is detected as a cycle
+    without value sharing and written as a shared reference with it (GHSA-ffh5-vwcq-7ccw)."""
+    tag = loads(unhexlify("d81cd9ff00d81d00"))
+    assert tag.value is tag
+    with pytest.raises(CBOREncodeValueError, match=r"cyclic data structure detected"):
+        dumps([{"a": tag}])
+
+    encoded = dumps([tag], value_sharing=True)
+    assert encoded == unhexlify("d81c81d81cd9ff00d81d01")
+    decoded = loads(encoded)
+    assert decoded[0].value is decoded[0]
+
+
+def test_same_tag_twice_not_cyclic() -> None:
+    """Test that the same CBORTag object can appear twice outside of a cycle."""
+    tag = CBORTag(6000, [1])
+    assert dumps([tag, tag]) == unhexlify("82d917708101d9177081" + "01")
+
+
+@pytest.mark.skipif(
+    sys.implementation.name == "pypy" and "CI" in os.environ,
+    reason="stack overflow on CI's coverage-instrumented PyPy build",
+)
+def test_maximum_nested_tags() -> None:
+    """Test that the deepest tag nesting the decoder accepts can also be encoded."""
+    expected = unhexlify("d9ff00" * 400 + "00")
+    assert dumps(loads(expected)) == expected
 
 
 @pytest.mark.parametrize(
@@ -505,10 +564,8 @@ def test_not_cyclic_same_object(value_sharing: bool, expected: str) -> None:
 
 
 def test_unsupported_type() -> None:
-    with pytest.raises(CBOREncodeError) as exc:
+    with pytest.raises(CBOREncodeError, match=r"cannot encode type <class 'function'>"):
         dumps(lambda: None)
-        exc.match("cannot serialize type function")
-        assert isinstance(exc, TypeError)
 
 
 def test_default() -> None:
@@ -535,12 +592,71 @@ def test_default_cyclic() -> None:
         state = encoder.encode_to_bytes(value.value)
         encoder.encode(CBORTag(3000, state))
 
-    expected = unhexlify("D81CD90BB849D81CD90BB843D81D00")
+    # Tags are now registered as shareable too, so each encoded tag gains a tag 28 marker
+    expected = unhexlify("d81cd81cd90bb84bd81cd81cd90bb843d81d00")
     obj = DummyType()
     obj2 = DummyType(obj)
     obj.value = obj2
     serialized = dumps(obj, value_sharing=True, default=default_encoder)
     assert serialized == expected
+
+
+def test_encode_to_bytes_string_referencing() -> None:
+    """
+    Strings encoded via encode_to_bytes() from a default hook must not be added to
+    the outer string reference namespace: a reference to such a string would then
+    fail to resolve, resolve to a wrong value, or shift the indices of the outer
+    namespace.
+    """
+
+    class DummyType:
+        def __init__(self, value: object = None):
+            self.value = value
+
+    def default_encoder(encoder: CBOREncoder, value: Any) -> None:
+        if isinstance(value, DummyType):
+            state = encoder.encode_to_bytes(value.value)
+            encoder.encode(CBORTag(3000, state))
+
+    obj = {"x": DummyType(["aaaa"]), "y": "aaaa"}
+    serialized = dumps(obj, string_referencing=True, default=default_encoder)
+    result = loads(serialized)
+    assert result["y"] == "aaaa"
+    assert result["x"] == CBORTag(3000, dumps(["aaaa"], string_referencing=True))
+
+
+def test_encode_to_bytes_standalone_string_references() -> None:
+    """
+    The bytes returned by encode_to_bytes() must form a standalone CBOR item, so
+    any string references within them must resolve against a namespace contained
+    in those bytes, not the outer one.
+    """
+
+    class DummyType:
+        def __init__(self, value: object = None):
+            self.value = value
+
+    def default_encoder(encoder: CBOREncoder, value: Any) -> None:
+        if isinstance(value, DummyType):
+            state = encoder.encode_to_bytes(value.value)
+            encoder.encode(CBORTag(3000, state))
+
+    obj = [DummyType(["aaaa"]), DummyType(["aaaa"])]
+    serialized = dumps(obj, string_referencing=True, default=default_encoder)
+    result = loads(serialized)
+    assert result[0] == result[1]
+    assert loads(result[1].value) == ["aaaa"]
+
+
+def test_encode_to_bytes_top_level_string_referencing() -> None:
+    """
+    A top-level call to encode_to_bytes() with string referencing enabled keeps
+    producing a self-contained string reference namespace.
+    """
+    encoder = CBOREncoder(BytesIO(), string_referencing=True)
+    state = encoder.encode_to_bytes(["aaaa", "aaaa"])
+    assert state == dumps(["aaaa", "aaaa"], string_referencing=True)
+    assert loads(state) == ["aaaa", "aaaa"]
 
 
 def test_dump_to_file(tmp_path: Path) -> None:
@@ -693,7 +809,7 @@ def test_canonical_value_sharing_container_keys(value: object, expected: str) ->
 )
 def test_encode_stringrefs_unchanged(value: object) -> None:
     expected = dumps(value)
-    if isinstance(value, list) or isinstance(value, dict):
+    if isinstance(value, (list, dict)):
         expected = b"\xd9\x01\x00" + expected
 
     assert dumps(value, string_referencing=True) == expected
@@ -1034,10 +1150,23 @@ DEEP_NESTING_SCRIPT = textwrap.dedent(
 )
 
 
+# The deep nesting checks run in a subprocess with its own thread stack size
+needs_subprocess = pytest.mark.skipif(
+    sys.platform == "emscripten", reason="Subprocesses are unavailable on Emscripten"
+)
+# Pyodide's WebAssembly call stack is far smaller than a native thread stack
+deep_python_containers = pytest.mark.skipif(
+    sys.platform == "emscripten",
+    reason="Pyodide's WebAssembly call stack overflows while CPython frees the deeply nested "
+    "Python containers this test builds",
+)
+
+
 def run_deep_nesting_script(kind: str, depth: int, **options: object) -> str:
     result = subprocess.run(
         [sys.executable, "-c", DEEP_NESTING_SCRIPT, kind, str(depth), json.dumps(options)],
         capture_output=True,
+        check=False,
         text=True,
         timeout=600,
     )
@@ -1046,6 +1175,7 @@ def run_deep_nesting_script(kind: str, depth: int, **options: object) -> str:
     return result.stdout.strip()
 
 
+@needs_subprocess
 @pytest.mark.parametrize("kind", ["array", "map", "tag", "frozenset", "mixed"])
 def test_deep_nesting(kind: str) -> None:
     # Containers and tags are encoded from an explicit stack, so the nesting depth is limited
@@ -1063,12 +1193,14 @@ def test_deep_nesting(kind: str) -> None:
         pytest.param({"indefinite_containers": True}, id="indefinite_containers"),
     ],
 )
+@needs_subprocess
 def test_deep_nesting_options(options: dict[str, bool]) -> None:
     assert run_deep_nesting_script("mixed", 300_000, max_depth=1_200_010, **options) == (
         "round trip ok"
     )
 
 
+@needs_subprocess
 @pytest.mark.skipif(
     platform.python_implementation() == "PyPy",
     reason="PyPy's C API emulation aborts on deep recursion through extension modules",
@@ -1105,13 +1237,14 @@ def test_deep_recursion_through_hook() -> None:
         """
     )
     result = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, text=True, timeout=600
+        [sys.executable, "-c", script], capture_output=True, check=False, text=True, timeout=600
     )
     assert result.returncode == 0, result.stderr[-2000:]
     assert "Exception ignored" not in result.stderr, result.stderr[-2000:]
     assert result.stdout.strip() == "RecursionError"
 
 
+@deep_python_containers
 def test_deep_nesting_error_restores_state() -> None:
     # A failure deep inside nested containers must unwind every level: the next item encoded
     # with the same encoder starts a fresh string reference namespace and shared value registry
@@ -1162,6 +1295,7 @@ def test_encode_container_methods() -> None:
     assert fp.getvalue() == unhexlify("82018102a161618101d903e88101d901028101d901028102")
 
 
+@needs_subprocess
 def test_c_only_hook_recursion() -> None:
     # A hook that is itself a C function re-enters the encoder without any Python frame in
     # between; that must still raise RecursionError instead of overflowing the native stack.
@@ -1189,12 +1323,13 @@ def test_c_only_hook_recursion() -> None:
         """
     )
     result = subprocess.run(
-        [sys.executable, "-c", script], capture_output=True, text=True, timeout=600
+        [sys.executable, "-c", script], capture_output=True, check=False, text=True, timeout=600
     )
     assert result.returncode == 0, result.stderr[-2000:]
     assert result.stdout.split() == ["RecursionError"] * 2
 
 
+@deep_python_containers
 def test_max_depth_default() -> None:
     assert CBOREncoder(BytesIO()).max_depth == 100_000
     value: object = 0
