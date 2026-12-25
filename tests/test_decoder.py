@@ -2569,6 +2569,11 @@ class TestTrailingData:
         pytest.param(b"\xd9\x03\xe8", b"", id="tag"),
     ],
 )
+@pytest.mark.skipif(
+    sys.platform == "emscripten",
+    reason="Pyodide's WebAssembly call stack overflows while CPython frees the deeply nested "
+    "Python containers this test builds",
+)
 @pytest.mark.parametrize("immutable", [False, True])
 def test_deep_nesting(head: bytes, tail: bytes, immutable: bool) -> None:
     # The decoder keeps its own stack, so the depth is limited only by max_depth; freeing the

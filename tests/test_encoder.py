@@ -1154,6 +1154,12 @@ DEEP_NESTING_SCRIPT = textwrap.dedent(
 needs_subprocess = pytest.mark.skipif(
     sys.platform == "emscripten", reason="Subprocesses are unavailable on Emscripten"
 )
+# Pyodide's WebAssembly call stack is far smaller than a native thread stack
+deep_python_containers = pytest.mark.skipif(
+    sys.platform == "emscripten",
+    reason="Pyodide's WebAssembly call stack overflows while CPython frees the deeply nested "
+    "Python containers this test builds",
+)
 
 
 def run_deep_nesting_script(kind: str, depth: int, **options: object) -> str:
@@ -1238,6 +1244,7 @@ def test_deep_recursion_through_hook() -> None:
     assert result.stdout.strip() == "RecursionError"
 
 
+@deep_python_containers
 def test_deep_nesting_error_restores_state() -> None:
     # A failure deep inside nested containers must unwind every level: the next item encoded
     # with the same encoder starts a fresh string reference namespace and shared value registry
@@ -1322,6 +1329,7 @@ def test_c_only_hook_recursion() -> None:
     assert result.stdout.split() == ["RecursionError"] * 2
 
 
+@deep_python_containers
 def test_max_depth_default() -> None:
     assert CBOREncoder(BytesIO()).max_depth == 100_000
     value: object = 0
