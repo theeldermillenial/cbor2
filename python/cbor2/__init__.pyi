@@ -16,9 +16,9 @@ from re import Pattern
 from typing import IO, Any, Generic, Literal, TypeAlias, final, overload
 from uuid import UUID
 
-if sys.hexversion < 51314855:
+if sys.version_info < (3, 15):
     @final
-    class frozendict(Generic[_KT, _VT_co], Mapping[_KT, _VT_co]):
+    class frozendict(Mapping[_KT, _VT_co], Generic[_KT, _VT_co]):
         def __new__(cls, *args: Any, **kwargs: Any) -> Self: ...
         def __getitem__(self, key: _KT, /) -> _VT_co: ...
         def __len__(self) -> int: ...
@@ -43,7 +43,6 @@ _T = TypeVar("_T")
 _T_co = TypeVar("_T_co", covariant=True)
 _KT = TypeVar("_KT")
 _VT_co = TypeVar("_VT_co", covariant=True)
-_TContainer = TypeVar("_TContainer", default=None)
 
 TagHook: TypeAlias = Callable[[CBORTag, bool], Any]
 SemanticDecoderCallback: TypeAlias = Callable[[Any, bool], Any]
@@ -147,6 +146,7 @@ class CBORDecoder:
         allow_duplicate_keys: bool = ...,
         duplicate_keys: DuplicateKeys | None = ...,
         allow_non_preferred: bool = ...,
+        strict_hashable_types: bool = ...,
     ) -> Self: ...
 
     # Properties
@@ -164,6 +164,8 @@ class CBORDecoder:
     def allow_non_preferred(self) -> bool: ...
     @property
     def position(self) -> int: ...
+    @property
+    def strict_hashable_types(self) -> bool: ...
     def decode(self, *, immutable: bool = ...) -> Any: ...
     def read(self, amount: int, /) -> bytes: ...
 
@@ -315,6 +317,7 @@ def load(
     allow_duplicate_keys: bool = ...,
     duplicate_keys: DuplicateKeys | None = ...,
     allow_non_preferred: bool = ...,
+    strict_hashable_types: bool = ...,
     immutable: bool = ...,
 ) -> Any: ...
 def loads(
@@ -334,6 +337,7 @@ def loads(
     duplicate_keys: DuplicateKeys | None = ...,
     allow_non_preferred: bool = ...,
     allow_trailing_data: bool = ...,
+    strict_hashable_types: bool = ...,
     immutable: bool = ...,
 ) -> Any: ...
 def shareable_encoder(

@@ -199,7 +199,7 @@ def ask_oracle(cbors: list) -> list:
     return [answers[i] for i in range(len(cbors))]
 
 
-_FAILURE = re.compile(r'DeserialiseFailure \d+ "(.*)"', re.S)
+_FAILURE = re.compile(r'DeserialiseFailure \d+ "(.*)"', re.DOTALL)
 
 
 def verdict(answer: dict) -> dict:

@@ -91,7 +91,8 @@ pre-encoded data and an iterative encoder)
   map with the decoded map, before ``object_hook``. Their return values are substituted for the
   decoded value. Neither is called for definite-length items, which decode as before.
 
-**6.1.5.post3** (fork release on 6.1.5 plus the upstream changes listed as unreleased below)
+**6.1.5.post3** (fork release on 6.1.5 plus the upstream changes that upstream later released
+in 6.2.0)
 
 - Includes the upstream fixes merged after 6.1.5, among them the shared-reference depth fix for
   `GHSA-55vx-2phh-7grr <https://github.com/agronholm/cbor2/security/advisories/GHSA-55vx-2phh-7grr>`_
@@ -109,10 +110,45 @@ pre-encoded data and an iterative encoder)
     mutability bug fixed in 6.0.1 (`#295 <https://github.com/agronholm/cbor2/issues/295>`_);
     upstream `#312 <https://github.com/agronholm/cbor2/pull/312>`_, merged for 7.0.
 
-**UNRELEASED**
+**6.3.0** (2026-11-13)
 
+- Added the ``--format=json`` CLI option to encode JSON files or standard input as binary CBOR
+  (`#222 <https://github.com/agronholm/cbor2/issues/222>`_; PR by @Aschenbath)
+- Improved encoder performance significantly
+- Fixed a segmentation fault when encoding :class:`CBORTag` that are either self-referential or
+  deeply nested
+  (`GHSA-ffh5-vwcq-7ccw <https://github.com/agronholm/cbor2/security/advisories/GHSA-ffh5-vwcq-7ccw>`_)
+
+**6.2.1** (2026-11-07)
+
+- Fixed a segmentation fault on Python 3.12-3.13 when hashing, comparing or printing a
+  self-referential :class:`CBORTag` decoded from untrusted CBOR data, such as when used
+  as a map key or set element; a catchable ``RuntimeError`` (wrapped in a
+  ``CBORDecodeError`` during decoding) is now raised instead
+  (`GHSA-6rgc-8hxm-rj7p <https://github.com/agronholm/cbor2/security/advisories/GHSA-6rgc-8hxm-rj7p>`_)
+- Corrected the semantic-decoder example for immutable sets
+  (`#360 <https://github.com/agronholm/cbor2/issues/360>`_)
+
+**6.2.0.post2** (2026-11-02)
+
+- Build Pyodide (``pyemscripten``) wheels for Python 3.14
+  (`#351 <https://github.com/agronholm/cbor2/issues/351>`_)
+
+**6.2.0.post1** (2026-11-01)
+
+- No changes
+
+**6.2.0** (2026-11-01)
+
+- Added the ``strict_hashable_types`` parameter to :class:`CBORDecoder`, :func:`load` and
+  :func:`loads` which, when enabled, restricts map keys and set elements to text strings and byte
+  strings in order to prevent denial-of-service attacks via hash collisions
+  (`GHSA-p6xp-9h6j-r278 <https://github.com/agronholm/cbor2/security/advisories/GHSA-p6xp-9h6j-r278>`_)
 - Documented decoding concatenated CBOR objects with EOF checks between objects
   (`#30 <https://github.com/agronholm/cbor2/issues/30>`_; PR by @arindamsikder)
+- Fixed ``CBOREncoder.encode_to_bytes()`` sharing the string reference namespace of the
+  enclosing encode operation when called from a default hook
+  (`#356 <https://github.com/agronholm/cbor2/pull/356>`_; PR by @17krishna8)
 - Fixed the encoder writing the ``repr()`` of a :class:`bytes` regular expression pattern
   (tag 35) instead of the pattern itself, so the regular expression decoded back as the text
   pattern ``b'...'`` and no longer matched the same input
@@ -121,6 +157,18 @@ pre-encoded data and an iterative encoder)
   than ``max_depth``, which could crash the interpreter with a segmentation fault when such an
   object was hashed (as a map key or set member)
   (`GHSA-55vx-2phh-7grr <https://github.com/agronholm/cbor2/security/advisories/GHSA-55vx-2phh-7grr>`_)
+- Fixed mission conversion of date values (tags 100 and 1004) to JSON as ISO formatted strings
+  (`#358 <https://github.com/agronholm/cbor2/pull/358>`_; PR by @jadenfix)
+- Fixed a ``PanicException`` on Python 3.10 when decoding a string-form datetime (tag 0) whose
+  fractional seconds part contains a multi-byte Unicode numeric character, as the microsecond
+  padding treated those as digits and then truncated the part on a byte index inside one of them
+  (`#354 <https://github.com/agronholm/cbor2/pull/354>`_; PR by @sahvx655-wq)
+- Fixed the decoder accepting a set (tag 258) whose payload is not an array, folding a text
+  string, byte string or map into a set of its characters, bytes or keys instead of rejecting it
+  (`#352 <https://github.com/agronholm/cbor2/pull/352>`_; PR by @sahvx655-wq)
+- Fixed the decoder accepting a non-integer exponent or mantissa in a decimal fraction (tag 4) or
+  a bigfloat (tag 5)
+  (`#350 <https://github.com/agronholm/cbor2/pull/350>`_; PR by @sahvx655-wq)
 
 **6.1.5** (2026-10-01)
 

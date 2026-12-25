@@ -210,6 +210,122 @@ class TestAllowDuplicateKeys:
             loads(unhexlify("a20501e502"), allow_duplicate_keys=False, immutable=immutable)
 
 
+class TestStrictHashableTypes:
+    def test_default(self) -> None:
+        decoder = CBORDecoder(BytesIO())
+        assert not decoder.strict_hashable_types
+
+    def test_true(self) -> None:
+        decoder = CBORDecoder(BytesIO(), strict_hashable_types=True)
+        assert decoder.strict_hashable_types
+
+    @pytest.mark.parametrize(
+        "payload, expected",
+        [
+            pytest.param("a10102", {1: 2}, id="map"),
+            pytest.param("d9010281f5", {True}, id="set"),
+        ],
+    )
+    def test_default_allows_any_type(self, payload: str, expected: object) -> None:
+        assert loads(unhexlify(payload)) == expected
+
+    @pytest.mark.parametrize(
+        "payload, expected",
+        [
+            pytest.param("a2616101416202", {"a": 1, b"b": 2}, id="definite_map"),
+            pytest.param("bf616101416202ff", {"a": 1, b"b": 2}, id="indefinite_map"),
+            pytest.param("a17f6161ff01", {"a": 1}, id="indefinite_string_key"),
+            pytest.param("a1d81c616101", {"a": 1}, id="shareable_string_key"),
+            pytest.param("d901028261614161", {"a", b"a"}, id="definite_set"),
+            pytest.param("d901029f61614161ff", {"a", b"a"}, id="indefinite_set"),
+            pytest.param("d9010280", set(), id="empty_set"),
+        ],
+    )
+    @pytest.mark.parametrize("immutable", [False, True])
+    def test_allows_strings(self, payload: str, expected: object, immutable: bool) -> None:
+        assert (
+            loads(unhexlify(payload), strict_hashable_types=True, immutable=immutable) == expected
+        )
+
+    @pytest.mark.parametrize(
+        "payload, typename",
+        [
+            pytest.param("a10102", "int", id="int"),
+            pytest.param("a12001", "int", id="negint"),
+            pytest.param("a1f93c0001", "float", id="float"),
+            pytest.param("a1f501", "bool", id="bool"),
+            pytest.param("a1f601", "NoneType", id="null"),
+            pytest.param("a1820102f6", "tuple", id="array"),
+            pytest.param("a1c11a514b67b001", "datetime", id="datetime"),
+            pytest.param("bf0102ff", "int", id="indefinite"),
+        ],
+    )
+    @pytest.mark.parametrize("immutable", [False, True])
+    def test_rejects_map_key(self, payload: str, typename: str, immutable: bool) -> None:
+        with pytest.raises(
+            CBORDecodeError,
+            match=f"error decoding map: map key must be a text string or byte string, not "
+            f"{typename}",
+        ):
+            loads(unhexlify(payload), strict_hashable_types=True, immutable=immutable)
+
+    @pytest.mark.parametrize(
+        "payload, typename",
+        [
+            pytest.param("d9010282616101", "int", id="int"),
+            pytest.param("d9010281f93c00", "float", id="float"),
+            pytest.param("d9010281f6", "NoneType", id="null"),
+            pytest.param("d90102818101", "tuple", id="array"),
+            pytest.param("d901029f6161f5ff", "bool", id="indefinite"),
+        ],
+    )
+    @pytest.mark.parametrize("immutable", [False, True])
+    def test_rejects_set_element(self, payload: str, typename: str, immutable: bool) -> None:
+        with pytest.raises(
+            CBORDecodeError,
+            match=f"error decoding set: set element must be a text string or byte string, not "
+            f"{typename}",
+        ):
+            loads(unhexlify(payload), strict_hashable_types=True, immutable=immutable)
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            pytest.param("d90102a1616101", id="map"),
+            pytest.param("d90102626162", id="string"),
+        ],
+    )
+    @pytest.mark.parametrize("immutable", [False, True])
+    def test_rejects_non_array_set(self, payload: str, immutable: bool) -> None:
+        # Without the array requirement, set.update() would iterate over the map keys or the
+        # characters of the string, bypassing the element type check
+        with pytest.raises(
+            CBORDecodeError, match="error decoding set: input value must be an array"
+        ):
+            loads(unhexlify(payload), strict_hashable_types=True, immutable=immutable)
+
+    @pytest.mark.parametrize(
+        "payload, description",
+        [
+            pytest.param("a1d91770616101", "map key", id="map"),
+            pytest.param("d9010281d917706161", "set element", id="set"),
+        ],
+    )
+    def test_rejects_str_subclass(self, payload: str, description: str) -> None:
+        class MyStr(str):
+            pass
+
+        def tag_hook(tag: CBORTag, immutable: bool) -> object:
+            return MyStr(tag.value)
+
+        # {6000("a"): 1} and set([6000("a")])
+        with pytest.raises(
+            CBORDecodeError,
+            match=f"{description} must be a text string or byte string, not MyStr",
+        ):
+            loads(unhexlify(payload), strict_hashable_types=True, tag_hook=tag_hook)
+
+
 def test_readonly_attributes() -> None:
     decoder = CBORDecoder(BytesIO())
     assert decoder.read_size == 4096
@@ -229,6 +345,7 @@ def test_read() -> None:
             decoder.read(10)
 
 
+@pytest.mark.skipif(sys.platform == "emscripten", reason="Sockets are not available on Emscripten")
 def test_non_seekable_fp() -> None:
     sock1, sock2 = socketpair()
     with sock1, sock2:
@@ -284,6 +401,27 @@ class TestMaximumDepth:
         ):
             loads(payload)
 
+    def test_self_referential_tag_as_map_key(self) -> None:
+        # 28(999(29(0))) with the outer tag as a map key: hashing the key recurses
+        # into itself (GHSA-6rgc-8hxm-rj7p)
+        payload = unhexlify("a1d81cd903e7d81d0001")
+        with pytest.raises(CBORDecodeError, match="error decoding map") as excinfo:
+            loads(payload)
+
+        cause = excinfo.value.__cause__
+        assert isinstance(cause, RuntimeError)
+        assert "contains a reference to itself" in str(cause.__cause__)
+
+    def test_self_referential_tag_as_set_element(self) -> None:
+        # The same payload as a set element: hashing the element recurses into itself
+        payload = unhexlify("d9010281d81cd903e7d81d00")
+        with pytest.raises(CBORDecodeError, match="error decoding set") as excinfo:
+            loads(payload)
+
+        cause = excinfo.value.__cause__
+        assert isinstance(cause, RuntimeError)
+        assert "contains a reference to itself" in str(cause.__cause__)
+
 
 def test_stream_position_after_decode() -> None:
     """Test that the stream position is exactly at the end of the decoded CBOR value."""
@@ -325,10 +463,8 @@ def test_integer(payload: str, expected: int) -> None:
 
 
 def test_invalid_integer_subtype() -> None:
-    with pytest.raises(CBORDecodeError) as exc:
+    with pytest.raises(CBORDecodeError, match=r"unknown unsigned integer subtype 0x1c"):
         loads(b"\x1c")
-        assert str(exc.value).endswith("unknown unsigned integer subtype 0x1c")
-        assert isinstance(exc, ValueError)
 
 
 @pytest.mark.parametrize(
@@ -747,6 +883,15 @@ def test_datetime_secfrac_overflow() -> None:
     assert decoded == datetime(2018, 8, 2, 7, 0, 59, 999999, tzinfo=timezone.utc)
 
 
+def test_datetime_secfrac_non_ascii_digits() -> None:
+    # Only ASCII digits make up the fractional seconds; a multi-byte character that
+    # char::is_numeric() accepts used to put the microsecond truncation on a byte index inside
+    # that character on Python 3.10
+    with pytest.raises(CBORDecodeError):
+        # Fractional seconds part contains Roman numerals
+        loads(b"\xc0\x78\x1c2020-01-01T00:00:00.1\xe2\x85\xa8\xe2\x85\xa8Z")
+
+
 def test_datetime_invalid_string() -> None:
     with pytest.raises(CBORDecodeError) as excinfo:
         loads(unhexlify("c06b303030302d3132332d3031"))
@@ -788,7 +933,10 @@ def test_datetime_date_out_of_range() -> None:
         loads(unhexlify("a6c11b00002401001b000000000000ff00"))
 
     if platform.system() == "Windows":
-        cause_exc_class: type[Exception] = OSError
+        cause_exc_class: type[Exception] | tuple[type[Exception], ...] = OSError
+    elif sys.platform == "emscripten":
+        # Pyodide 314 raises ValueError, while Pyodide 315 raises OSError
+        cause_exc_class = (ValueError, OSError)
     elif sys.maxsize == 2147483647:
         cause_exc_class = OverflowError
     else:
@@ -851,6 +999,39 @@ def test_decimal_precision() -> None:
 def test_bigfloat() -> None:
     decoded = loads(unhexlify("c5822003"))
     assert decoded == Decimal("1.5")
+
+
+@pytest.mark.parametrize(
+    "payload, typename, field",
+    [
+        pytest.param(
+            "c48200fb3ff8000000000000",
+            "decimal fraction",
+            "mantissa",
+            id="fraction_mantissa_float",
+        ),
+        pytest.param(
+            "c482fb3ff800000000000001",
+            "decimal fraction",
+            "exponent",
+            id="fraction_exponent_float",
+        ),
+        pytest.param("c482f501", "decimal fraction", "exponent", id="fraction_exponent_bool"),
+        pytest.param(
+            "c58200fb3ff8000000000000", "bigfloat", "mantissa", id="bigfloat_mantissa_float"
+        ),
+        pytest.param(
+            "c582fb3ff800000000000001", "bigfloat", "exponent", id="bigfloat_exponent_float"
+        ),
+    ],
+)
+def test_decimal_payload_non_integer(payload: str, typename: str, field: str) -> None:
+    # Regression test for #350
+    with pytest.raises(
+        CBORDecodeError,
+        match=f"error decoding {typename}: {field} must be an integer, not <class ",
+    ):
+        loads(unhexlify(payload))
 
 
 @pytest.mark.parametrize(
@@ -1122,8 +1303,8 @@ class TestSharedReference:
         # b = ((a, a), a)
         # data = dumps(set(b))
         decoded = loads(unhexlify("d90102d81c82d81c82d81c83010203d81d02d81d02"))
-        a = [item for item in decoded if len(item) == 3][0]
-        b = [item for item in decoded if len(item) == 2][0]
+        a = next(item for item in decoded if len(item) == 3)
+        b = next(item for item in decoded if len(item) == 2)
         assert decoded == {(a, a), a}
         assert b[0] is a
         assert b[1] is a
@@ -1247,10 +1428,11 @@ def test_premature_end_of_stream() -> None:
     Test that the decoder detects a situation where read() returned fewer than expected bytes.
 
     """
-    with pytest.raises(CBORDecodeError) as exc:
+    with pytest.raises(
+        CBORDecodeEOF,
+        match=r"premature end of stream \(expected to read at least 1 bytes, got 0 instead\)",
+    ):
         loads(unhexlify("437879"))
-        exc.match(r"premature end of stream \(expected to read 3 bytes, got 2 instead\)")
-        assert isinstance(exc, EOFError)
 
 
 def test_tag_hook() -> None:
@@ -1838,6 +2020,46 @@ def test_set() -> None:
     value = loads(payload)
     assert type(value) is set
     assert value == {"a", "b", "c"}
+
+
+@pytest.mark.parametrize("immutable", [False, True], ids=["mutable", "immutable"])
+def test_set_non_array(immutable: bool) -> None:
+    # tag 258 enclosing the text string "abc" instead of an array
+    with pytest.raises(
+        CBORDecodeError, match="error decoding set: input value must be an array, not <class "
+    ):
+        loads(unhexlify("d9010263616263"), immutable=immutable)
+
+
+@pytest.mark.parametrize("immutable", [False, True], ids=["mutable", "immutable"])
+def test_set_array_hook(immutable: bool) -> None:
+    """A set still decodes when an array_hook replaces its array with another sequence, such as
+    a list subclass marking an indefinite-length array, while a map or a hook result that is not
+    a sequence is refused as the set content (#352)."""
+
+    class IndefiniteList(list[Any]):
+        pass
+
+    def array_hook(value: Sequence[Any], indefinite: bool) -> Any:
+        return IndefiniteList(value) if indefinite else value
+
+    expected = frozenset({1, 2, 3}) if immutable else {1, 2, 3}
+    for payload in ("d9010283010203", "d901029f010203ff"):
+        value = loads(unhexlify(payload), array_hook=array_hook, immutable=immutable)
+        assert type(value) is type(expected)
+        assert value == expected
+
+    value = loads(
+        unhexlify("d901029f0101ff"),
+        array_hook=array_hook,
+        immutable=immutable,
+        duplicate_keys="first",
+    )
+    assert value == {1}
+    with pytest.raises(CBORDecodeError, match="error decoding set: input value must be an array"):
+        loads(unhexlify("d90102a10102"), array_hook=array_hook, immutable=immutable)
+    with pytest.raises(CBORDecodeError, match="error decoding set: input value must be an array"):
+        loads(unhexlify("d9010283010203"), array_hook=lambda value, indefinite: {"x": 1})
 
 
 @pytest.mark.parametrize(
