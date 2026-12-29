@@ -7,6 +7,14 @@ name: Build wheels and publish a GitHub release
 #
 # Pull requests and manual runs build and check the same wheels as workflow artifacts, but
 # never create a release.
+#
+# Job graph. macOS arm64 runners are unreliable, so nothing macOS can hold the release: the
+# macOS wheels are built beside the rest and attached to the release afterwards, when (and
+# if) a macOS runner shows up.
+#
+#   binary-wheels, pyodide-wheels, sdist -> check-wheels -> install-wheels -> release
+#   binary-wheels-macos -> install-wheels-macos (reports only)
+#   release + binary-wheels-macos -> attach-macos-wheels (tags only)
 
 on:
   push:
@@ -34,9 +42,8 @@ jobs:
           - ubuntu-24.04-arm   # manylinux + musllinux aarch64
           - windows-latest
           - windows-11-arm
-          - macos-latest       # macOS arm64
     runs-on: ${{ matrix.os }}
-    steps:
+    steps: &binary-wheel-steps
     # Shallow checkout on purpose: a tag build sees its tag and gets that exact version, while
     # a PR build sees no tags and gets a placeholder version. With full history, setuptools_scm's
     # post-release scheme turns a .postN tag into an invalid version such as 6.1.5.post4.post2.
@@ -61,6 +68,18 @@ jobs:
       with:
         name: wheels-${{ matrix.os }}
         path: wheelhouse/*.whl
+
+  # The macOS arm64 wheels: the same steps (a YAML alias of the binary-wheels steps), uploaded as
+  # the wheels-macos-latest artifact. No release-path job needs this one, so a macOS job that is
+  # cancelled before any runner picks it up cannot hold the release; attach-macos-wheels adds
+  # its wheels to the release once it finishes.
+  binary-wheels-macos:
+    strategy:
+      matrix:
+        os: [macos-latest]     # macOS arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps: *binary-wheel-steps
 
   pyodide-wheels:
     runs-on: ubuntu-latest
@@ -107,9 +126,12 @@ jobs:
       - sdist
     runs-on: ubuntu-latest
     steps:
-    - name: Download the sdist and binary wheels
+    # By name, so the macOS wheels never get in: binary-wheels-macos is not a need of this job
+    # or of the release, and it may or may not have finished by the time they run
+    - name: Download the sdist and the non-macOS binary wheels
       uses: actions/download-artifact@v8
       with:
+        pattern: "{sdist,wheels-pyodide,wheels-ubuntu-*,wheels-windows-*}"
         merge-multiple: true
         path: dist
     - name: Check that every required wheel was built, all with one version
@@ -123,7 +145,7 @@ jobs:
         test "$(echo "${versions}" | wc -l)" -eq 1
         missing=0
         for py in cp310 cp311 cp312 cp313 cp314; do
-          for plat in "manylinux*_x86_64" "manylinux*_aarch64" "macosx_*_arm64"; do
+          for plat in "manylinux*_x86_64" "manylinux*_aarch64"; do
             if ! compgen -G "cbor2-${versions}-${py}-${py}-${plat}.whl" > /dev/null; then
               echo "::error::missing wheel: ${py} ${plat}"
               missing=1
@@ -164,10 +186,11 @@ jobs:
   # runners can be scarce: on 2026-12-26 one tag run took 13 attempts, its macOS jobs were
   # cancelled again and again before any runner picked them up, and the Python 3.14 install
   # check never got one, so the release was held back although every wheel had been built.
-  # This job still runs and still reports; it just cannot block the release.
+  # This job still runs and still reports; it just cannot block the release. It follows the
+  # macOS wheel build directly, not check-wheels, which no longer looks at the macOS wheels.
   install-wheels-macos:
     name: Install a wheel without Rust (macos-latest, Python ${{ matrix.python-version }}, non-blocking)
-    needs: check-wheels
+    needs: binary-wheels-macos
     strategy:
       fail-fast: false
       matrix:
@@ -187,15 +210,20 @@ jobs:
       contents: write
     steps:
     - uses: actions/checkout@v7
-    - name: Download the sdist and binary wheels
+    - name: Download the sdist and the non-macOS binary wheels
       uses: actions/download-artifact@v8
       with:
+        pattern: "{sdist,wheels-pyodide,wheels-ubuntu-*,wheels-windows-*}"
         merge-multiple: true
         path: dist
     - name: Check that the packages carry the tag's version and write SHA256SUMS
       shell: bash
       run: |
         set -euo pipefail
+        if compgen -G "dist/*macosx*" > /dev/null; then
+          echo "::error::a macOS wheel reached the release job; attach-macos-wheels adds those"
+          exit 1
+        fi
         test -f "dist/cbor2-${GITHUB_REF_NAME}.tar.gz"
         test "$(ls -1 dist/*.whl | grep -cvF -- "/cbor2-${GITHUB_REF_NAME}-")" -eq 0
         (cd dist && sha256sum cbor2-* > SHA256SUMS && cat SHA256SUMS)
@@ -213,3 +241,59 @@ jobs:
         allowUpdates: true
         omitBodyDuringUpdate: true
         replacesArtifacts: true
+
+  # Adds the macOS arm64 wheels to the release that the release job made, once their build
+  # finishes. If the macOS build is cancelled or fails, this job is skipped and the release
+  # stands without them; re-running the failed macOS jobs later attaches them then. Their
+  # checksums go in a separate SHA256SUMS-macos, so the SHA256SUMS the release job published
+  # is never rewritten. Only the assets named here are replaced (on a re-run); the rest stay.
+  attach-macos-wheels:
+    name: Attach the macOS wheels to the GitHub release
+    if: startsWith(github.ref, 'refs/tags/')
+    needs:
+      - release
+      - binary-wheels-macos
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - name: Download the macOS wheels
+      uses: actions/download-artifact@v8
+      with:
+        name: wheels-macos-latest
+        path: dist
+    - name: Check the macOS wheels and write SHA256SUMS-macos
+      shell: bash
+      run: |
+        set -euo pipefail
+        cd dist
+        ls -1
+        for whl in *.whl; do
+          case "${whl}" in
+            "cbor2-${GITHUB_REF_NAME}-"*) ;;
+            *) echo "::error::not a ${GITHUB_REF_NAME} wheel: ${whl}"; exit 1 ;;
+          esac
+        done
+        missing=0
+        for py in cp310 cp311 cp312 cp313 cp314; do
+          if ! compgen -G "cbor2-${GITHUB_REF_NAME}-${py}-${py}-macosx_*_arm64.whl" > /dev/null; then
+            echo "::error::missing wheel: ${py} macosx_*_arm64"
+            missing=1
+          fi
+        done
+        test "${missing}" -eq 0
+        sha256sum cbor2-*.whl > SHA256SUMS-macos
+        cat SHA256SUMS-macos
+    - uses: ncipollo/release-action@v1
+      with:
+        artifacts: "dist/*"
+        artifactErrorsFailBuild: true
+        allowUpdates: true
+        omitBodyDuringUpdate: true
+        omitNameDuringUpdate: true
+        omitDraftDuringUpdate: true
+        omitPrereleaseDuringUpdate: true
+        # Replaces only assets with the same names (the macOS wheels and SHA256SUMS-macos, on a
+        # re-run); removeArtifacts stays off, so the release job's assets are kept
+        replacesArtifacts: true
+        removeArtifacts: false
