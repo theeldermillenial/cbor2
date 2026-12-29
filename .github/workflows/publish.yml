@@ -138,10 +138,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm]
         python-version: ["3.10", "3.14"]
     runs-on: ${{ matrix.os }}
-    steps:
+    steps: &install-wheel-steps
     - name: Download the binary wheels
       uses: actions/download-artifact@v8
       with:
@@ -159,6 +159,22 @@ jobs:
         python -m venv /tmp/venv
         /tmp/venv/bin/python -m pip install --no-index --only-binary :all: --find-links dist cbor2
         /tmp/venv/bin/python -c "import cbor2, cbor2._cbor2 as ext, importlib.metadata as md; print(md.version('cbor2'), ext.__file__); assert cbor2.loads(cbor2.dumps([1, {'a': b'x'}])) == [1, {'a': b'x'}]"
+
+  # The same install check on macOS arm64, kept out of the release job's needs. macOS arm64
+  # runners can be scarce: on 2026-12-26 one tag run took 13 attempts, its macOS jobs were
+  # cancelled again and again before any runner picked them up, and the Python 3.14 install
+  # check never got one, so the release was held back although every wheel had been built.
+  # This job still runs and still reports; it just cannot block the release.
+  install-wheels-macos:
+    name: Install a wheel without Rust (macos-latest, Python ${{ matrix.python-version }}, non-blocking)
+    needs: check-wheels
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.14"]
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps: *install-wheel-steps
 
   release:
     name: Attach the wheels and sdist to the GitHub release
